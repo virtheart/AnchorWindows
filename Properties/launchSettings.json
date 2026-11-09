@@ -1,0 +1,10 @@
+{
+  "profiles": {
+    "AnchorWindows (Package)": {
+      "commandName": "MsixPackage"
+    },
+    "AnchorWindows (Unpackaged)": {
+      "commandName": "Project"
+    }
+  }
+}
