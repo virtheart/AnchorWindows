@@ -32,8 +32,8 @@ namespace AnchorWindows;
 
 /// <summary>
 /// 全屏虚化提醒（对标 Mac ScreenNotificationView / NotificationPanel）：
-/// 桌面大幅虚化 + 底部渐硬压暗，中间浮出 REMINDER / TASK COMPLETED、标题和
-/// Close / Snooze 按钮。多屏按设置铺到所有屏 / 活动屏 / 鼠标屏。
+/// 桌面大幅虚化 + 深空灰压暗（固定深色背景、白字），中间浮出 REMINDER /
+/// TASK COMPLETED、标题和 Close / Snooze 按钮。多屏按设置铺到所有屏 / 活动屏 / 鼠标屏。
 /// </summary>
 public sealed partial class FullScreenReminderWindow : Window
 {
@@ -41,14 +41,14 @@ public sealed partial class FullScreenReminderWindow : Window
     private const int DwmBorderColor = 34;
     private const int DwmCornerDoNotRound = 1;
     private const int DwmColorNone = unchecked((int)0xFFFFFFFE);
-    private const int CaptureDownsample = 24;
+    private const int CaptureDownsample = 2;
+    private const double BackdropBlurSigma = 15;
 
     private readonly TimerReminder _timer;
     private readonly FullScreenReminderPresenter _presenter;
     private readonly MonitorArea _monitor;
     private readonly TransparentWindow _transparent;
     private readonly nint _hwnd;
-    private readonly bool _isDark;
     private readonly Color _ink;
     private bool _closing;
     private bool _closed;
@@ -68,7 +68,6 @@ public sealed partial class FullScreenReminderWindow : Window
         Title = "Anchor";
         ApplyChrome();
         _transparent = TransparentWindow.Apply(this);
-        ScreenCapture.ExcludeFromCapture(_hwnd);
 
         AppWindow.MoveAndResize(new RectInt32(monitor.Left, monitor.Top, monitor.Width, monitor.Height));
         AppWindow.IsShownInSwitchers = false;
@@ -81,8 +80,8 @@ public sealed partial class FullScreenReminderWindow : Window
             presenter2.IsAlwaysOnTop = true;
         }
 
-        _isDark = ResolveIsDark(AppSettings.Shared.FullScreenAppearance);
-        _ink = _isDark ? Colors.White : Colors.Black;
+        // 全屏提醒固定深色背景 + 白色字，不做明暗切换。
+        _ink = Colors.White;
 
         BuildContent();
         ApplyBackdropLayers();
@@ -123,28 +122,6 @@ public sealed partial class FullScreenReminderWindow : Window
 
         Closed += OnClosed;
         LayoutRoot.Loaded += OnLoaded;
-    }
-
-    private static bool ResolveIsDark(FullScreenAppearance appearance) => appearance switch
-    {
-        FullScreenAppearance.Dark => true,
-        FullScreenAppearance.Light => false,
-        _ => !IsSystemLightTheme(),
-    };
-
-    /// <summary>Auto 跟随系统应用主题：AppsUseLightTheme = 0 表示深色。</summary>
-    private static bool IsSystemLightTheme()
-    {
-        try
-        {
-            using var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(
-                @"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
-            return key?.GetValue("AppsUseLightTheme") is int value && value != 0;
-        }
-        catch
-        {
-            return false;
-        }
     }
 
     private void OnLoaded(object sender, RoutedEventArgs e)
@@ -349,9 +326,7 @@ public sealed partial class FullScreenReminderWindow : Window
             Padding = new Thickness(6),
             BorderThickness = new Thickness(1),
             BorderBrush = new SolidColorBrush(WithAlpha(_ink, 0.18)),
-            Background = new SolidColorBrush(_isDark
-                ? Color.FromArgb(0xF0, 0x2C, 0x2C, 0x2E)
-                : Color.FromArgb(0xF5, 0xFF, 0xFF, 0xFF)),
+            Background = new SolidColorBrush(Color.FromArgb(0xF0, 0x2C, 0x2C, 0x2E)),
             Child = stack,
             IsTabStop = false,
         };
@@ -397,20 +372,23 @@ public sealed partial class FullScreenReminderWindow : Window
     // ------------------------------------------------------------------ 背景
 
     /// <summary>
-    /// 桌面虚化：截屏 → 大幅降采样 → 拉回整屏；再用纵向 alpha 蒙版做「底部实、
-    /// 往上渐隐到透明」——对标 Mac 的 MaskedVisualEffectBlur，而不是整屏均匀一层灰。
+    /// 桌面虚化：截屏 → 轻度降采样 → Win2D 高斯模糊 → 拉回整屏并强制不透明；
+    /// 再叠一层深空灰压暗（DimLayer），固定深色背景 + 白字，不做明暗切换。
     /// </summary>
     private void CaptureBackdrop()
     {
         var monitor = _monitor;
+        // 原始截屏必须在 ctor 内同步完成（此时窗口尚未 Activate），否则会把提醒窗
+        // 自己截进背景形成自反馈；模糊放到后台线程，避免阻塞 UI。
+        var frame = ScreenCapture.Capture(monitor.Left, monitor.Top,
+            monitor.Width, monitor.Height, CaptureDownsample);
+        if (frame is null)
+        {
+            return;
+        }
         Task.Run(() =>
         {
-            var frame = ScreenCapture.Capture(monitor.Left, monitor.Top,
-                monitor.Width, monitor.Height, CaptureDownsample);
-            if (frame is null)
-            {
-                return;
-            }
+            frame = ScreenCapture.GaussianBlur(frame, BackdropBlurSigma);
             DispatcherQueue.TryEnqueue(() => ApplyBackdrop(frame));
         });
     }
@@ -425,7 +403,7 @@ public sealed partial class FullScreenReminderWindow : Window
 
         try
         {
-            ApplyFadeAlpha(frame.Bgra, frame.Width, frame.Height);
+            MakeOpaque(frame.Bgra);
 
             var bitmap = new WriteableBitmap(frame.Width, frame.Height);
             using (var stream = bitmap.PixelBuffer.AsStream())
@@ -452,58 +430,29 @@ public sealed partial class FullScreenReminderWindow : Window
     }
 
     /// <summary>
-    /// 把 ReminderFadeStops 直接烘进像素 alpha：WinUI 3 的 Shape 没有 OpacityMask，
-    /// 与其再叠一层合成蒙版，不如在降采样后的 BGRA 上逐行插值，显示时拉伸依然平滑。
+    /// 全屏提醒固定深色背景：虚化层整屏不透明，再由 DimLayer 叠一层中性深灰压暗，
+    /// 盖住明亮桌面（否则浅色壁纸顶部会透出成整片白）。逐像素把 alpha 置满即可。
     /// </summary>
-    private static void ApplyFadeAlpha(byte[] bgra, int width, int height)
+    private static void MakeOpaque(byte[] bgra)
     {
-        if (height <= 1)
+        for (var i = 3; i < bgra.Length; i += 4)
         {
-            return;
-        }
-
-        var stops = DMDesign.ReminderFadeStops;
-        for (var y = 0; y < height; y++)
-        {
-            var location = 1.0 - (double)y / (height - 1);
-            var alpha = 0.0;
-            for (var i = 0; i < stops.Length - 1; i++)
-            {
-                var (a0, l0) = stops[i];
-                var (a1, l1) = stops[i + 1];
-                if (location <= l1)
-                {
-                    var t = l1 - l0 <= 0 ? 1 : Math.Clamp((location - l0) / (l1 - l0), 0, 1);
-                    alpha = a0 + (a1 - a0) * t;
-                    break;
-                }
-                alpha = a1;
-            }
-
-            var value = (byte)Math.Round(Math.Clamp(alpha, 0, 1) * 255);
-            var row = y * width * 4;
-            for (var x = 0; x < width; x++)
-            {
-                bgra[row + x * 4 + 3] = value;
-            }
+            bgra[i] = 255;
         }
     }
 
     private void ApplyBackdropLayers()
     {
-        var dim = _isDark ? Colors.Black : Colors.White;
+        // 深空灰基色：#2A2A2E，整屏压暗、底部略深，白字始终清晰。
+        var dim = Color.FromArgb(0xFF, 0x2A, 0x2A, 0x2E);
         var gradient = new LinearGradientBrush
         {
             StartPoint = new Point(0, 0),
             EndPoint = new Point(0, 1),
         };
-        gradient.GradientStops.Add(new GradientStop { Offset = 0.00, Color = WithAlpha(dim, 0) });
-        gradient.GradientStops.Add(new GradientStop { Offset = 0.35, Color = WithAlpha(dim, 0) });
-        gradient.GradientStops.Add(new GradientStop { Offset = 0.40, Color = WithAlpha(dim, DMDesign.ReminderDimBottom * 0.18) });
-        gradient.GradientStops.Add(new GradientStop { Offset = 0.50, Color = WithAlpha(dim, DMDesign.ReminderDimBottom * 0.44) });
-        gradient.GradientStops.Add(new GradientStop { Offset = 0.60, Color = WithAlpha(dim, DMDesign.ReminderDimBottom * 0.70) });
-        gradient.GradientStops.Add(new GradientStop { Offset = 0.72, Color = WithAlpha(dim, DMDesign.ReminderDimBottom * 0.92) });
-        gradient.GradientStops.Add(new GradientStop { Offset = 1.00, Color = WithAlpha(dim, DMDesign.ReminderDimBottom) });
+        gradient.GradientStops.Add(new GradientStop { Offset = 0.00, Color = WithAlpha(dim, 0.84) });
+        gradient.GradientStops.Add(new GradientStop { Offset = 0.55, Color = WithAlpha(dim, 0.88) });
+        gradient.GradientStops.Add(new GradientStop { Offset = 1.00, Color = WithAlpha(dim, 0.93) });
         DimLayer.Fill = gradient;
     }
 

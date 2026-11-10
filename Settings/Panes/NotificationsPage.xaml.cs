@@ -25,7 +25,6 @@ public sealed partial class NotificationsPage : Page
         StyleCombo.SelectedIndex = _settings.UsesBlurScreenNotification ? 0 : 1;
         SoundToggle.IsOn = _settings.PlayNotificationSound;
         AutoCloseToggle.IsOn = _settings.AutoCloseNotification;
-        AppearanceCombo.SelectedIndex = (int)_settings.FullScreenAppearance;
         ShowOnCombo.SelectedIndex = (int)_settings.ScreenTarget;
         _loading = false;
         UpdateSoundButton();
@@ -47,16 +46,10 @@ public sealed partial class NotificationsPage : Page
 
         FullScreenHeader.Text = Loc.T("Full Screen");
         AutoCloseCard.Title = Loc.T("Auto-close after 10 sec");
-        AppearanceCard.Title = Loc.T("Appearance");
-        ((ComboBoxItem)AppearanceCombo.Items[0]).Content = Loc.T("Auto");
-        ((ComboBoxItem)AppearanceCombo.Items[1]).Content = Loc.T("Dark");
-        ((ComboBoxItem)AppearanceCombo.Items[2]).Content = Loc.T("Light");
         ShowOnCard.Title = Loc.T("Show On");
         ((ComboBoxItem)ShowOnCombo.Items[0]).Content = Loc.T("All Screens");
         ((ComboBoxItem)ShowOnCombo.Items[1]).Content = Loc.T("Active Screen");
         ((ComboBoxItem)ShowOnCombo.Items[2]).Content = Loc.T("Screen Under Mouse");
-        FullScreenFooter.Text = Loc.T(
-            "Auto follows the system appearance; Dark and Light stay fixed.");
     }
 
     private void UpdateSoundButton()
@@ -96,14 +89,6 @@ public sealed partial class NotificationsPage : Page
         if (!_loading)
         {
             _settings.AutoCloseNotification = AutoCloseToggle.IsOn;
-        }
-    }
-
-    private void AppearanceCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
-    {
-        if (!_loading)
-        {
-            _settings.FullScreenAppearance = (FullScreenAppearance)Math.Clamp(AppearanceCombo.SelectedIndex, 0, 2);
         }
     }
 

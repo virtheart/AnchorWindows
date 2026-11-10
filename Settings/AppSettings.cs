@@ -16,13 +16,6 @@ public enum ScreenTarget
     ScreenUnderMouse = 2,
 }
 
-public enum FullScreenAppearance
-{
-    Auto = 0,
-    Dark = 1,
-    Light = 2,
-}
-
 public enum WidgetEffect
 {
     FrozenBlur = 0,
@@ -132,9 +125,6 @@ public sealed class AppSettings : INotifyPropertyChanged
     private bool _autoCloseNotification;
     public bool AutoCloseNotification { get => _autoCloseNotification; set { if (Set(ref _autoCloseNotification, value)) Save(); } }
 
-    private FullScreenAppearance _fullScreenAppearance = FullScreenAppearance.Dark;
-    public FullScreenAppearance FullScreenAppearance { get => _fullScreenAppearance; set { if (Set(ref _fullScreenAppearance, value)) Save(); } }
-
     private ScreenTarget _screenTarget = ScreenTarget.AllScreens;
     public ScreenTarget ScreenTarget { get => _screenTarget; set { if (Set(ref _screenTarget, value)) Save(); } }
 
@@ -234,7 +224,6 @@ public sealed class AppSettings : INotifyPropertyChanged
         public bool IsPro { get; set; }
         public int NotificationStyle { get; set; } = 1;
         public bool AutoCloseNotification { get; set; }
-        public FullScreenAppearance FullScreenAppearance { get; set; } = FullScreenAppearance.Dark;
         public ScreenTarget ScreenTarget { get; set; } = ScreenTarget.AllScreens;
         public bool LaunchAtLogin { get; set; }
         public WidgetEffect WidgetEffect { get; set; } = WidgetEffect.LiquidGlass;
@@ -272,7 +261,6 @@ public sealed class AppSettings : INotifyPropertyChanged
                     _isPro = data.IsPro;
                     _notificationStyle = data.NotificationStyle;
                     _autoCloseNotification = data.AutoCloseNotification;
-                    _fullScreenAppearance = data.FullScreenAppearance;
                     _screenTarget = data.ScreenTarget;
                     _widgetEffect = data.WidgetEffect;
                     _widgetPosition = data.WidgetPosition;
@@ -324,7 +312,6 @@ public sealed class AppSettings : INotifyPropertyChanged
                 IsPro = _isPro,
                 NotificationStyle = _notificationStyle,
                 AutoCloseNotification = _autoCloseNotification,
-                FullScreenAppearance = _fullScreenAppearance,
                 ScreenTarget = _screenTarget,
                 LaunchAtLogin = _launchAtLogin,
                 WidgetEffect = _widgetEffect,

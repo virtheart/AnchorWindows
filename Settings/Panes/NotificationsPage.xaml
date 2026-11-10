@@ -55,16 +55,6 @@
                 </controls:SettingsCard.ActionContent>
             </controls:SettingsCard>
 
-            <controls:SettingsCard x:Name="AppearanceCard">
-                <controls:SettingsCard.ActionContent>
-                    <ComboBox x:Name="AppearanceCombo" MinWidth="150" SelectionChanged="AppearanceCombo_SelectionChanged">
-                        <ComboBoxItem Content="Auto" />
-                        <ComboBoxItem Content="Dark" />
-                        <ComboBoxItem Content="Light" />
-                    </ComboBox>
-                </controls:SettingsCard.ActionContent>
-            </controls:SettingsCard>
-
             <controls:SettingsCard x:Name="ShowOnCard">
                 <controls:SettingsCard.ActionContent>
                     <ComboBox x:Name="ShowOnCombo" MinWidth="180" SelectionChanged="ShowOnCombo_SelectionChanged">
@@ -74,13 +64,6 @@
                     </ComboBox>
                 </controls:SettingsCard.ActionContent>
             </controls:SettingsCard>
-
-            <TextBlock
-                x:Name="FullScreenFooter"
-                Margin="4,6,0,0"
-                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                Style="{StaticResource CaptionTextBlockStyle}"
-                TextWrapping="Wrap" />
         </StackPanel>
     </ScrollViewer>
 </Page>

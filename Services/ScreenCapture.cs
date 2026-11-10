@@ -1,5 +1,8 @@
 using System;
 using System.Runtime.InteropServices;
+using Microsoft.Graphics.Canvas;
+using Microsoft.Graphics.Canvas.Effects;
+using Windows.Graphics.DirectX;
 
 namespace AnchorWindows.Services;
 
@@ -158,6 +161,37 @@ public static class ScreenCapture
             {
                 ReleaseDC(0, screenDc);
             }
+        }
+    }
+
+    /// <summary>
+    /// 真高斯模糊（Win2D）。降采样拉伸只是块平均，放大后是「融化」的马赛克而不是雾；
+    /// 全屏提醒这种大面积背景必须用高斯核。失败时退回原帧，保证提醒仍能显示。
+    /// </summary>
+    public static Frame GaussianBlur(Frame frame, double sigma)
+    {
+        try
+        {
+            var device = CanvasDevice.GetSharedDevice();
+            using var source = CanvasBitmap.CreateFromBytes(device, frame.Bgra,
+                frame.Width, frame.Height, DirectXPixelFormat.B8G8R8A8UIntNormalized);
+            var effect = new GaussianBlurEffect
+            {
+                Source = source,
+                BlurAmount = (float)sigma,
+                Optimization = EffectOptimization.Balanced,
+                BorderMode = EffectBorderMode.Hard,
+            };
+            using var target = new CanvasRenderTarget(device, frame.Width, frame.Height, 96);
+            using (var session = target.CreateDrawingSession())
+            {
+                session.DrawImage(effect);
+            }
+            return new Frame { Width = frame.Width, Height = frame.Height, Bgra = target.GetPixelBytes() };
+        }
+        catch
+        {
+            return frame;
         }
     }
 
