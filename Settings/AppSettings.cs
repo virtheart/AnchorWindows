@@ -356,7 +356,24 @@ public sealed class AppSettings : INotifyPropertyChanged
         try
         {
             using var key = Registry.CurrentUser.OpenSubKey(RunKey);
-            return key?.GetValue(RunValue) != null;
+            var raw = key?.GetValue(RunValue) as string;
+            if (string.IsNullOrEmpty(raw))
+            {
+                return false;
+            }
+
+            // The Run entry stores the executable path at the time it was enabled.
+            // After switching install layout (MSIX -> installer, or a moved folder)
+            // that path points at a dead WindowsApps / old directory, so the toggle
+            // still reads "on" while startup silently does nothing. Rewrite it.
+            var registered = raw.Trim().Trim('"');
+            var current = Environment.ProcessPath;
+            if (!string.IsNullOrEmpty(current)
+                && !string.Equals(registered, current, StringComparison.OrdinalIgnoreCase))
+            {
+                ApplyLaunchAtLogin(true);
+            }
+            return true;
         }
         catch
         {
