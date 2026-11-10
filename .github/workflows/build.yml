@@ -1,0 +1,106 @@
+name: Build AnchorWindows (x86 / x64 / ARM64)
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: ${{ matrix.platform }}
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: x86
+            rid: win-x86
+            profile: win-x86
+          - platform: x64
+            rid: win-x64
+            profile: win-x64
+          - platform: ARM64
+            rid: win-arm64
+            profile: win-arm64
+    env:
+      DOTNET_NOLOGO: true
+      DOTNET_CLI_TELEMETRY_OPTOUT: true
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Setup MSBuild (VS toolchain for WinUI 3 / MSIX)
+        uses: microsoft/setup-msbuild@v2
+
+      - name: Environment info
+        shell: pwsh
+        run: dotnet --info
+
+      - name: Restore
+        shell: pwsh
+        run: >-
+          dotnet restore AnchorWindows.csproj
+          -r ${{ matrix.rid }}
+          -p:Platform=${{ matrix.platform }}
+
+      - name: Publish self-contained app
+        shell: pwsh
+        # R2R and trimming are disabled for the first CI build: cross-compiling
+        # ARM64/x86 on an x64 runner is unreliable with ReadyToRun, and WinUI 3
+        # does not tolerate aggressive trimming. Re-enable once all three pass.
+        run: >-
+          dotnet publish AnchorWindows.csproj
+          -c Release
+          -f net10.0-windows10.0.19041.0
+          -r ${{ matrix.rid }}
+          -p:Platform=${{ matrix.platform }}
+          -p:PublishProfile=Properties/PublishProfiles/${{ matrix.profile }}.pubxml
+          -p:PublishReadyToRun=false
+          -p:PublishTrimmed=false
+          -o artifacts/${{ matrix.platform }}
+          --no-restore
+
+      - name: Zip package
+        shell: pwsh
+        run: >-
+          Compress-Archive
+          -Path "artifacts/${{ matrix.platform }}/*"
+          -DestinationPath "AnchorWindows-${{ matrix.platform }}.zip"
+          -CompressionLevel Optimal
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: AnchorWindows-${{ matrix.platform }}
+          path: AnchorWindows-${{ matrix.platform }}.zip
+          if-no-files-found: error
+          retention-days: 90
+
+  release:
+    name: Attach packages to GitHub Release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download all platform packages
+        uses: actions/download-artifact@v4
+        with:
+          path: packages
+          merge-multiple: true
+
+      - name: Create release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: packages/*.zip
+          generate_release_notes: true
