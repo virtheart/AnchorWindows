@@ -70,6 +70,9 @@ public sealed class AppSettings : INotifyPropertyChanged
 
     private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
     private const string RunValue = "AnchorWindows";
+    // Windows records per-entry enable/disable state here; a 0x03 first byte keeps
+    // the Run value ignored even though it exists.
+    private const string StartupApprovedKey = @"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
 
     private readonly string _path;
     private bool _loading;
@@ -397,12 +400,33 @@ public sealed class AppSettings : INotifyPropertyChanged
                 if (!string.IsNullOrEmpty(exe))
                 {
                     key.SetValue(RunValue, $"\u0022{exe}\u0022");
+                    MarkStartupApproved();
                 }
             }
             else
             {
                 key.DeleteValue(RunValue, throwOnMissingValue: false);
             }
+        }
+        catch
+        {
+        }
+    }
+
+    /// <summary>
+    /// Windows keeps a separate enable flag per startup entry. Without clearing it
+    /// the Run value can exist while the entry stays disabled in Task Manager /
+    /// Settings → Startup, which looks like "the toggle does nothing".
+    /// </summary>
+    private static void MarkStartupApproved()
+    {
+        try
+        {
+            using var approved = Registry.CurrentUser.CreateSubKey(StartupApprovedKey);
+            approved?.SetValue(
+                RunValue,
+                new byte[] { 0x02, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
+                RegistryValueKind.Binary);
         }
         catch
         {
