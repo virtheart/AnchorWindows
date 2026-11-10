@@ -246,7 +246,7 @@ public sealed class GlassSurface : Grid
         return geometry;
     }
 
-    public void ApplyShadow(double opacity = 0.55, double blur = 18, double offsetY = 6)
+    public void ApplyShadow(double opacity = 0.55, double blur = 18)
     {
         if (_shadowApplied)
         {
@@ -256,8 +256,10 @@ public sealed class GlassSurface : Grid
         try
         {
             // 该 SDK 的 Composition Visual 不再暴露 Shadow，改用 XAML ThemeShadow。
+            // Translation 的 X/Y 会真的平移元素渲染（只有 Z 是阴影深度），
+            // 这里若填 Y 偏移会把玻璃整体往下挪、衬得内容偏上，故 X/Y 必须为 0。
             _host.Shadow = new ThemeShadow();
-            _host.Translation = new Vector3(0, (float)offsetY, (float)blur);
+            _host.Translation = new Vector3(0, 0, (float)blur);
         }
         catch
         {

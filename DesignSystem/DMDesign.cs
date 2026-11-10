@@ -15,7 +15,6 @@ internal static class DMDesign
     public const double PlusSize = 15;
     public static readonly Color ShadowColor = Color.FromArgb(77, 0, 0, 0);
     public const double ShadowRadius = 6;
-    public const double ShadowY = 2;
 
     // 容器窗口
     public const double ContainerWidth = 800;
@@ -40,7 +39,6 @@ internal static class DMDesign
     public const double FrozenGlassTintBoost = 0.07;
     public static readonly Color GlassShadow = Color.FromArgb(140, 0, 0, 0);
     public const double GlassShadowRadius = 18;
-    public const double GlassShadowY = 6;
 
     public const double ClockSize = 17;
     public const double ClockLineWidth = 1;

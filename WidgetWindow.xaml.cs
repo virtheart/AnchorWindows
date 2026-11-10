@@ -304,7 +304,7 @@ public sealed partial class WidgetWindow : Window
         });
         grid.Children.Add(plus);
 
-        ApplyShadow(grid, DMDesign.ShadowColor.A / 255.0, DMDesign.ShadowRadius, DMDesign.ShadowY);
+        ApplyShadow(grid, DMDesign.ShadowColor.A / 255.0, DMDesign.ShadowRadius);
         return grid;
     }
 
@@ -326,7 +326,7 @@ public sealed partial class WidgetWindow : Window
             CornerRadiusOverride = DMDesign.CloseCornerRadius,
         };
         _closeGlass.ApplyShadow(DMDesign.GlassShadow.A / 255.0,
-            DMDesign.GlassShadowRadius, DMDesign.GlassShadowY);
+            DMDesign.GlassShadowRadius);
         grid.Children.Add(_closeGlass);
 
         grid.Children.Add(new Path
@@ -374,7 +374,7 @@ public sealed partial class WidgetWindow : Window
             VerticalAlignment = VerticalAlignment.Center,
         };
         _stretchRing.Children.Add(_stretchText);
-        ApplyShadow(_stretchRing, 0.35, 6, 2);
+        ApplyShadow(_stretchRing, 0.35, 6);
         Canvas.SetLeft(_stretchRing, DMDesign.ContainerWidth / 2 - DMDesign.RingDiameter / 2);
         Canvas.SetTop(_stretchRing, 5);
         _overlay.Children.Add(_stretchRing);
@@ -399,7 +399,7 @@ public sealed partial class WidgetWindow : Window
                 return compositor.CreatePathGeometry(new CompositionPath(canvas));
             },
         };
-        _tooltipGlass.ApplyShadow(0.35, 6, 2);
+        _tooltipGlass.ApplyShadow(0.35, 6);
         _tooltip.Children.Add(_tooltipGlass);
 
         _tooltipContent = new Grid
@@ -844,8 +844,9 @@ public sealed partial class WidgetWindow : Window
             _pill.Attach(pillTimer, readonlyTimer, hasPersistent, DraftProgress);
             if (isNewDraft && pillTimer is not null)
             {
-                _pill.SetEditing(true);
-                _pill.FocusTitle();
+                // Mac 端新建草稿默认停在非编辑态：显示时间块 + 标题 + 「|||」手柄，
+                // 点胶囊空白 / 图标 / 分钟数才进入编辑，拉伸手柄松手后才进入编辑。
+                _pill.SetEditing(false);
             }
         }
         else
@@ -1564,12 +1565,13 @@ public sealed partial class WidgetWindow : Window
     [DllImport("user32.dll")]
     private static extern bool SetWindowPos(nint hwnd, nint after, int x, int y, int cx, int cy, uint flags);
 
-    private static void ApplyShadow(FrameworkElement element, double opacity, double blur, double offsetY)
+    private static void ApplyShadow(FrameworkElement element, double opacity, double blur)
     {
         try
         {
+            // Translation 的 X/Y 会平移元素渲染，只有 Z 是 ThemeShadow 深度；填 Y 会把按钮整体挪位。
             element.Shadow = new ThemeShadow();
-            element.Translation = new System.Numerics.Vector3(0, (float)offsetY, (float)blur);
+            element.Translation = new System.Numerics.Vector3(0, 0, (float)blur);
         }
         catch
         {

@@ -137,7 +137,7 @@ public sealed class CountdownRing : Grid
             try
             {
                 Shadow = new ThemeShadow();
-                Translation = new System.Numerics.Vector3(0, 2, 6);
+                Translation = new System.Numerics.Vector3(0, 0, 6);
             }
             catch
             {

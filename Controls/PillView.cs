@@ -62,7 +62,10 @@ public sealed class PillView : Grid
     private double _stretchDx;
     private int _lastMinute;
     private double _dragStartX;
+    private Point _pressPoint;
+    private double _pressCursorX;
     private int _dragBase;
+    private bool _pressed;
     private bool _dragging;
     private double _appearedAt;
     private double _modeProgress;
@@ -126,7 +129,9 @@ public sealed class PillView : Grid
         // ---- 草稿层 ----
         _draftLayer.Margin = new Thickness(6, 0, 6, 0);
         _draftLayer.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        _draftLayer.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star), MinWidth = 48 });
+        // 140 非编辑态：时间块 + 手柄已占满，标题列必须能让位，否则手柄会被挤出胶囊右缘、
+        // 落在父级命中区之外（点不到也拖不动）。编辑态宽度 198 时输入框自己再撑到 48。
+        _draftLayer.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star), MinWidth = 0 });
         _draftLayer.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         _contentHost.Children.Add(_draftLayer);
 
@@ -144,12 +149,18 @@ public sealed class PillView : Grid
         _minuteBox = new TextBox
         {
             Width = DMDesign.TimeFieldWidth,
+            // 单行 TextBox 模板把文字顶对齐，固定 24 高会让文字比时间块高约 4pt。
+            // 交给内容撑高（MinHeight=0）再由 VerticalAlignment 居中，才能和 TextBlock 对齐。
+            MinHeight = 0,
             FontSize = DMDesign.MinuteTextSize,
             FontFamily = new FontFamily("Consolas"),
             Foreground = new SolidColorBrush(White),
             BorderThickness = new Thickness(0),
             Padding = new Thickness(0),
             VerticalAlignment = VerticalAlignment.Center,
+            VerticalContentAlignment = VerticalAlignment.Center,
+            TextWrapping = TextWrapping.NoWrap,
+            AcceptsReturn = false,
             Visibility = Visibility.Collapsed,
             Background = new SolidColorBrush(Colors.Transparent),
         };
@@ -265,12 +276,19 @@ public sealed class PillView : Grid
         // 标题输入
         _titleBox = new TextBox
         {
+            MinWidth = 48,
+            MinHeight = 0,
             FontSize = 12,
             Foreground = new SolidColorBrush(White),
             BorderThickness = new Thickness(0),
             Padding = new Thickness(0),
-            Margin = new Thickness(9, 0, 0, 0),
+            // WinUI 单行 TextBox 的文字行在模板里仍偏上约 1 个逻辑像素，
+            // 居中后补 4 的下边距等效下移 2，和左侧时间块文字基线对齐。
+            Margin = new Thickness(9, 4, 0, 0),
             VerticalAlignment = VerticalAlignment.Center,
+            VerticalContentAlignment = VerticalAlignment.Center,
+            TextWrapping = TextWrapping.NoWrap,
+            AcceptsReturn = false,
             Visibility = Visibility.Collapsed,
             Background = new SolidColorBrush(Colors.Transparent),
         };
@@ -326,7 +344,7 @@ public sealed class PillView : Grid
         };
         _previewGlass.HorizontalAlignment = HorizontalAlignment.Stretch;
         _previewGlass.VerticalAlignment = VerticalAlignment.Stretch;
-        _previewGlass.ApplyShadow(0.28, 5, 2);
+        _previewGlass.ApplyShadow(0.28, 5);
         _previewGlass.ShowStroke = false;
         _previewGlass.CornerRadiusOverride = DMDesign.TimePreviewRadius;
         _previewText = MakeText(string.Empty, 12, FontWeights.SemiBold, White);
@@ -593,20 +611,36 @@ public sealed class PillView : Grid
             }
             e.Handled = true;
             WidgetInteraction.SuppressDrag = true;
-            _dragging = true;
+            // 对标 Mac 的 DragGesture(minimumDistance: 2)：只是点一下手柄不进入拉伸，
+            // 也不触发松手后的编辑；移动超过 2 逻辑像素才开始拉伸。
+            _pressed = true;
+            _dragging = false;
+            _pressPoint = e.GetCurrentPoint(grid).Position;
+            _pressCursorX = CursorX();
             grid.CapturePointer(e.Pointer);
-            _dragStartX = CursorX();
-            _dragBase = _timer is null ? 1 : Math.Max(1, (int)(_timer.Duration / 60));
-            _lastMinute = _dragBase;
-            _stretchDx = 0;
-            _stretchMinutes = _dragBase;
-            StretchMoved?.Invoke(0, _dragBase);
         };
         grid.PointerMoved += (_, e) =>
         {
-            if (!_dragging)
+            if (!_pressed)
             {
                 return;
+            }
+            if (!_dragging)
+            {
+                var position = e.GetCurrentPoint(grid).Position;
+                var moveX = position.X - _pressPoint.X;
+                var moveY = position.Y - _pressPoint.Y;
+                if (Math.Sqrt(moveX * moveX + moveY * moveY) < 2)
+                {
+                    return;
+                }
+                _dragging = true;
+                _dragStartX = _pressCursorX;
+                _dragBase = _timer is null ? 1 : Math.Max(1, (int)(_timer.Duration / 60));
+                _lastMinute = _dragBase;
+                _stretchDx = 0;
+                _stretchMinutes = _dragBase;
+                StretchMoved?.Invoke(0, _dragBase);
             }
             var dx = Math.Max(0, (CursorX() - _dragStartX) / Math.Max(0.01, XamlRoot?.RasterizationScale ?? 1));
             var minutes = Math.Clamp(
@@ -623,12 +657,17 @@ public sealed class PillView : Grid
         };
         void End(PointerRoutedEventArgs e)
         {
+            if (!_pressed)
+            {
+                return;
+            }
+            _pressed = false;
+            grid.ReleasePointerCapture(e.Pointer);
             if (!_dragging)
             {
                 return;
             }
             _dragging = false;
-            grid.ReleasePointerCapture(e.Pointer);
             var minutes = _stretchMinutes ?? _dragBase;
             _stretchMinutes = null;
             StretchEnded?.Invoke(minutes);
