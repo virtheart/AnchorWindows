@@ -28,7 +28,7 @@ jobs:
             -KeyUsage DigitalSignature `
             -FriendlyName "AnchorWindows CI self-signed" `
             -CertStoreLocation "Cert:\CurrentUser\My" `
-            -TextExtension @("2.5.29.37={text}1.3.6.1.5.5.7.3.3", "2.5.29.19={text}ca=1") `
+            -TextExtension @("2.5.29.37={text}1.3.6.1.5.5.7.3.3") `
             -NotAfter (Get-Date).AddYears(2)
           $cert.Thumbprint | Out-File -Encoding ascii thumb.txt
           $pwd = ConvertTo-SecureString -String $env:CERT_PASSWORD -Force -AsPlainText
@@ -54,9 +54,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - platform: x86
-            rid: win-x86
-            profile: win-x86
+          # x86 (32-bit) dropped: the app is x64/ARM64 only from here on.
           - platform: x64
             rid: win-x64
             profile: win-x64
