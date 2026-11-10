@@ -169,7 +169,7 @@ jobs:
           path: |
             AnchorWindows-${{ matrix.platform }}.zip
             AnchorWindows-${{ matrix.platform }}.msix
-            installer-out/AnchorWindows-${{ matrix.platform }}-setup.exe
+            installer-out/*.exe
           if-no-files-found: error
           retention-days: 90
 
@@ -199,5 +199,5 @@ jobs:
           files: |
             packages/*.zip
             packages/*.msix
-            packages/*-setup.exe
+            packages/**/*-setup.exe
             packages/*.cer
