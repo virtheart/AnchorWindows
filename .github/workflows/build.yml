@@ -164,8 +164,10 @@ jobs:
           retention-days: 90
 
   release:
-    name: Attach packages to GitHub Release
-    if: startsWith(github.ref, 'refs/tags/v')
+    name: Publish installers
+    # Runs on every main build (updates the "latest" pre-release) and on v* tags
+    # (creates the versioned release). Artifacts alone are easy to miss, so the
+    # installers always end up somewhere discoverable on the Releases page.
     needs: build
     runs-on: ubuntu-latest
     permissions:
@@ -177,11 +179,14 @@ jobs:
           path: packages
           merge-multiple: true
 
-      - name: Create release
+      - name: Create or update release
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || 'latest' }}
+          name: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || 'Latest build' }}
+          prerelease: ${{ !startsWith(github.ref, 'refs/tags/v') }}
+          generate_release_notes: ${{ startsWith(github.ref, 'refs/tags/v') }}
           files: |
             packages/*.zip
             packages/*.msix
             packages/*.cer
-          generate_release_notes: true
