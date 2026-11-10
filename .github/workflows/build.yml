@@ -121,6 +121,17 @@ jobs:
           -DestinationPath "AnchorWindows-${{ matrix.platform }}.zip"
           -CompressionLevel Optimal
 
+      - name: Build EXE installer (Inno Setup)
+        shell: pwsh
+        # Double-click install without touching PowerShell. The installer is
+        # unsigned, so SmartScreen shows a one-time "More info → Run anyway".
+        run: |
+          choco install innosetup --no-progress -y
+          $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { throw "ISCC.exe not found" }
+          & $iscc "/DMyArch=${{ matrix.platform }}" installer.iss
+          Get-ChildItem installer-out | Format-Table Name, Length
+
       - name: Pack signed MSIX
         shell: pwsh
         # Single-project MSIX: let the WinUI 3 targets generate the package layout,
@@ -158,6 +169,7 @@ jobs:
           path: |
             AnchorWindows-${{ matrix.platform }}.zip
             AnchorWindows-${{ matrix.platform }}.msix
+            installer-out/AnchorWindows-${{ matrix.platform }}-setup.exe
           if-no-files-found: error
           retention-days: 90
 
@@ -187,4 +199,5 @@ jobs:
           files: |
             packages/*.zip
             packages/*.msix
+            packages/*-setup.exe
             packages/*.cer
