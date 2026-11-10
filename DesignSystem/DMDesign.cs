@@ -15,6 +15,7 @@ internal static class DMDesign
     public const double PlusSize = 15;
     public static readonly Color ShadowColor = Color.FromArgb(77, 0, 0, 0);
     public const double ShadowRadius = 6;
+    public const double ShadowY = 2;
 
     // 容器窗口
     public const double ContainerWidth = 800;
@@ -34,11 +35,17 @@ internal static class DMDesign
     public static readonly Color PillStroke = Color.FromArgb(41, 255, 255, 255);
     public const double RingDiameter = 24;
 
+    // NSVisualEffectView(.hudWindow) 明暗/彩色底实测的材质响应，随后再叠同一层 tint。
+    public const double GlassBackdropSaturation = 1.9;
+    public const double GlassBackdropGain = 0.48;
+    public const double GlassBackdropOffset = 0.46;
+    public const double GlassBlurRadius = 18;
     public const double GlassTintAlpha = 0.39;
     public const double GlassOverlayAlpha = 0.0;
     public const double FrozenGlassTintBoost = 0.07;
     public static readonly Color GlassShadow = Color.FromArgb(140, 0, 0, 0);
     public const double GlassShadowRadius = 18;
+    public const double GlassShadowY = 6;
 
     public const double ClockSize = 17;
     public const double ClockLineWidth = 1;

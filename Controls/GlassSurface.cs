@@ -1,5 +1,6 @@
 using System;
 using System.Numerics;
+using AnchorWindows.DesignSystem;
 using Microsoft.UI;
 using Microsoft.UI.Composition;
 using Microsoft.UI.Xaml;
@@ -13,14 +14,7 @@ using Windows.UI;
 
 namespace AnchorWindows.Controls;
 
-/// <summary>
-/// 唯一一种玻璃表面：后面铺一张「截屏降采样图」，上面叠 tint / overlay / 1pt 描边，
-/// 再用 Composition 的几何裁剪切出圆角或骨头形状。
-///
-/// 为什么不用系统材质：虚拟机和不少机器上 Acrylic/Mica 会退化成一整片纯色，
-/// 而 SystemBackdropElement 又无法任意裁剪。截屏毛玻璃在两种环境下观感一致，
-/// 也是 Mac 端 NSVisualEffectView 的等价做法。
-/// </summary>
+// 背景取景与阴影独立承载，只有玻璃内容应用几何裁剪。
 public sealed class GlassSurface : Grid
 {
     private readonly Grid _host = new();
@@ -35,12 +29,12 @@ public sealed class GlassSurface : Grid
     private double _lastPinch = -1;
     private string? _clipKey;
     private string? _lastClipKey;
-    private bool _shadowApplied;
+    private readonly VisualShadow _shadow;
 
     public double Pinch { get; private set; }
     public bool UseBone { get; set; } = true;
     public bool ShowStroke { get; set; } = true;
-    public Color StrokeColor { get; set; } = Color.FromArgb(41, 255, 255, 255);
+    public Color StrokeColor { get; set; } = DMDesign.PillStroke;
     public double StrokeThickness { get; set; } = 1;
 
     /// <summary>非骨头形状的圆角半径；&lt; 0 时用 h/2（胶囊）。关闭按钮 13、时间气泡 5。</summary>
@@ -69,19 +63,24 @@ public sealed class GlassSurface : Grid
         IsHitTestVisible = false;
         _host.IsHitTestVisible = false;
         Children.Add(_host);
+        _shadow = VisualShadow.Attach(this, DMDesign.GlassShadow.A / 255.0,
+            DMDesign.GlassShadowRadius, DMDesign.GlassShadowY);
 
         _image.Stretch = Stretch.Fill;
         _image.HorizontalAlignment = HorizontalAlignment.Left;
         _image.VerticalAlignment = VerticalAlignment.Top;
         _image.IsHitTestVisible = false;
         _image.RenderTransform = _imageTransform;
-        _host.Children.Add(_image);
+        // 截屏大于控件，Canvas 避免图片在平移取景前先被 Grid 布局裁掉。
+        var snapshotLayer = new Canvas { IsHitTestVisible = false };
+        snapshotLayer.Children.Add(_image);
+        _host.Children.Add(snapshotLayer);
 
-        _tint.Background = new SolidColorBrush(Color.FromArgb(99, 8, 8, 8));
-        _tint.Child = null;
+        SetTintBoost(0);
         _host.Children.Add(_tint);
 
-        _overlay.Background = new SolidColorBrush(Color.FromArgb(0, 255, 255, 255));
+        _overlay.Background = new SolidColorBrush(Color.FromArgb(
+            (byte)Math.Round(DMDesign.GlassOverlayAlpha * 255), 255, 255, 255));
         _host.Children.Add(_overlay);
 
         _stroke.Stroke = new SolidColorBrush(StrokeColor);
@@ -92,11 +91,7 @@ public sealed class GlassSurface : Grid
         _stroke.IsHitTestVisible = false;
         _host.Children.Add(_stroke);
 
-        Loaded += (_, _) =>
-        {
-            ApplyShadow();
-            ApplyClip();
-        };
+        Loaded += (_, _) => ApplyClip();
         SizeChanged += (_, _) => ApplyClip();
         _host.SizeChanged += (_, _) => ApplyClip();
     }
@@ -105,7 +100,7 @@ public sealed class GlassSurface : Grid
     public void SetTintBoost(double boost)
     {
         _tint.Background = new SolidColorBrush(Color.FromArgb(
-            (byte)Math.Clamp(99 + boost * 255, 0, 255), 8, 8, 8));
+            (byte)Math.Round(Math.Clamp(DMDesign.GlassTintAlpha + boost, 0, 1) * 255), 8, 8, 8));
     }
 
     public void SetPinch(double pinch)
@@ -136,11 +131,11 @@ public sealed class GlassSurface : Grid
         var s = scale <= 0 ? 1 : scale;
         var width = windowWidth / s;
         var height = windowHeight / s;
-        if (Math.Abs(_image.Width - width) > 0.01)
+        if (_image.Width != width)
         {
             _image.Width = width;
         }
-        if (Math.Abs(_image.Height - height) > 0.01)
+        if (_image.Height != height)
         {
             _image.Height = height;
         }
@@ -193,6 +188,7 @@ public sealed class GlassSurface : Grid
             }
             _clip = compositor.CreateGeometricClip(geometry);
             visual.Clip = _clip;
+            _shadow.Update(ActualWidth, ActualHeight, geometry);
         }
         catch
         {
@@ -246,34 +242,7 @@ public sealed class GlassSurface : Grid
         return geometry;
     }
 
-    public void ApplyShadow(double opacity = 0.55, double blur = 18)
-    {
-        if (_shadowApplied)
-        {
-            return;
-        }
-        _shadowApplied = true;
-        try
-        {
-            // 该 SDK 的 Composition Visual 不再暴露 Shadow，改用 XAML ThemeShadow。
-            // Translation 的 X/Y 会真的平移元素渲染（只有 Z 是阴影深度），
-            // 这里若填 Y 偏移会把玻璃整体往下挪、衬得内容偏上，故 X/Y 必须为 0。
-            _host.Shadow = new ThemeShadow();
-            _host.Translation = new Vector3(0, 0, (float)blur);
-        }
-        catch
-        {
-        }
-    }
-
-    public void ClearShadow()
-    {
-        try
-        {
-            _host.Shadow = null;
-        }
-        catch
-        {
-        }
-    }
+    public void ApplyShadow(double opacity = 0.55, double blur = DMDesign.GlassShadowRadius,
+        double offsetY = DMDesign.GlassShadowY)
+        => _shadow.Configure(opacity, blur, offsetY);
 }

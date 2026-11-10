@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Numerics;
 using System.Runtime.InteropServices;
 using AnchorWindows.Controls;
 using AnchorWindows.DesignSystem;
@@ -304,7 +305,15 @@ public sealed partial class WidgetWindow : Window
         });
         grid.Children.Add(plus);
 
-        ApplyShadow(grid, DMDesign.ShadowColor.A / 255.0, DMDesign.ShadowRadius);
+        VisualShadow.AttachFixed(grid, DMDesign.WidgetWidth, DMDesign.WidgetHeight,
+            DMDesign.ShadowColor.A / 255.0, DMDesign.ShadowRadius, DMDesign.ShadowY, compositor =>
+        {
+            var rounded = compositor.CreateRoundedRectangleGeometry();
+            rounded.Size = new Vector2((float)DMDesign.WidgetWidth, (float)DMDesign.WidgetHeight);
+            rounded.CornerRadius = new Vector2((float)DMDesign.WidgetCornerRadius,
+                (float)DMDesign.WidgetCornerRadius);
+            return rounded;
+        });
         return grid;
     }
 
@@ -374,7 +383,16 @@ public sealed partial class WidgetWindow : Window
             VerticalAlignment = VerticalAlignment.Center,
         };
         _stretchRing.Children.Add(_stretchText);
-        ApplyShadow(_stretchRing, 0.35, 6);
+        VisualShadow.AttachFixed(_stretchRing, DMDesign.RingDiameter, DMDesign.RingDiameter,
+            0.35, 6, 2, compositor =>
+        {
+            var ellipse = compositor.CreateEllipseGeometry();
+            ellipse.Center = new Vector2((float)(DMDesign.RingDiameter / 2),
+                (float)(DMDesign.RingDiameter / 2));
+            ellipse.Radius = new Vector2((float)(DMDesign.RingDiameter / 2),
+                (float)(DMDesign.RingDiameter / 2));
+            return ellipse;
+        });
         Canvas.SetLeft(_stretchRing, DMDesign.ContainerWidth / 2 - DMDesign.RingDiameter / 2);
         Canvas.SetTop(_stretchRing, 5);
         _overlay.Children.Add(_stretchRing);
@@ -399,7 +417,7 @@ public sealed partial class WidgetWindow : Window
                 return compositor.CreatePathGeometry(new CompositionPath(canvas));
             },
         };
-        _tooltipGlass.ApplyShadow(0.35, 6);
+        _tooltipGlass.ApplyShadow(0.35, 6, 2);
         _tooltip.Children.Add(_tooltipGlass);
 
         _tooltipContent = new Grid
@@ -796,6 +814,9 @@ public sealed partial class WidgetWindow : Window
             if (!_rings.TryGetValue(timer.Id, out var ring))
             {
                 ring = new CountdownRing();
+                // 对标 Mac：圆环与前方元素恒为 elementGap，不随展开进度缩放，
+                // 否则无草稿时「+」会和已提交圆环贴死。
+                ring.Margin = new Thickness(DMDesign.ElementGap, 0, 0, 0);
                 ring.HoverChanged += OnRingHoverChanged;
                 _rings[timer.Id] = ring;
             }
@@ -1509,7 +1530,7 @@ public sealed partial class WidgetWindow : Window
 
         try
         {
-            var transform = surface.TransformToVisual(_root);
+            var transform = surface.TransformToVisual(RootHost);
             var origin = transform.TransformPoint(new Point(0, 0));
             surface.SetSnapshot(bitmap, DMDesign.ContainerWidth, DMDesign.ContainerHeight,
                 origin.X, origin.Y, scale);
@@ -1564,19 +1585,6 @@ public sealed partial class WidgetWindow : Window
 
     [DllImport("user32.dll")]
     private static extern bool SetWindowPos(nint hwnd, nint after, int x, int y, int cx, int cy, uint flags);
-
-    private static void ApplyShadow(FrameworkElement element, double opacity, double blur)
-    {
-        try
-        {
-            // Translation 的 X/Y 会平移元素渲染，只有 Z 是 ThemeShadow 深度；填 Y 会把按钮整体挪位。
-            element.Shadow = new ThemeShadow();
-            element.Translation = new System.Numerics.Vector3(0, 0, (float)blur);
-        }
-        catch
-        {
-        }
-    }
 
     private static PathGeometry XGeometry(
         double x1, double y1, double x2, double y2,

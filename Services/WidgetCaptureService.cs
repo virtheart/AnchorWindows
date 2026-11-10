@@ -1,16 +1,17 @@
 using System;
 using System.Runtime.InteropServices.WindowsRuntime;
 using System.Threading.Tasks;
+using AnchorWindows.DesignSystem;
+using Microsoft.Graphics.Canvas;
+using Microsoft.Graphics.Canvas.Effects;
+using Windows.Graphics.DirectX;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml.Media.Imaging;
 
 namespace AnchorWindows.Services;
 
-/// <summary>
-/// Widget 毛玻璃的截屏源：按窗口矩形抓屏 → 8 DIP 级降采样 → 共享一张 WriteableBitmap。
-/// 窗口自己带 WDA_EXCLUDEFROMCAPTURE，截不到自己，所以不会出现无限反馈。
-/// </summary>
+// 所有玻璃共用一帧高斯模糊与材质调色；WDA_EXCLUDEFROMCAPTURE 避免捕获自身。
 public sealed class WidgetCaptureService : IDisposable
 {
     private readonly AppWindow _window;
@@ -59,8 +60,8 @@ public sealed class WidgetCaptureService : IDisposable
 
         var position = _window.Position;
         var size = _window.Size;
-        var factor = Math.Max(2, (int)Math.Round(8 * ScreenCapture.DpiScale(_hwnd)));
-        var hwnd = _hwnd;
+        var dpiScale = ScreenCapture.DpiScale(_hwnd);
+        var factor = Math.Max(1, (int)Math.Round(4 * dpiScale));
 
         Task.Run(() =>
         {
@@ -69,7 +70,8 @@ public sealed class WidgetCaptureService : IDisposable
                 var frame = ScreenCapture.Capture(position.X, position.Y, size.Width, size.Height, factor);
                 if (frame is not null)
                 {
-                    _dispatcher.TryEnqueue(() => Apply(frame));
+                    var material = RenderMaterial(frame, DMDesign.GlassBlurRadius * dpiScale / factor);
+                    _dispatcher.TryEnqueue(() => Apply(material));
                 }
                 else
                 {
@@ -81,6 +83,45 @@ public sealed class WidgetCaptureService : IDisposable
                 _busy = false;
             }
         });
+    }
+
+    private static ScreenCapture.Frame RenderMaterial(ScreenCapture.Frame frame, double blurRadius)
+    {
+        var device = CanvasDevice.GetSharedDevice();
+        using var source = CanvasBitmap.CreateFromBytes(device, frame.Bgra,
+            frame.Width, frame.Height, DirectXPixelFormat.B8G8R8A8UIntNormalized);
+        using var blur = new GaussianBlurEffect
+        {
+            Source = source,
+            BlurAmount = (float)blurRadius,
+            BorderMode = EffectBorderMode.Hard,
+        };
+        var saturation = (float)DMDesign.GlassBackdropSaturation;
+        var gain = (float)DMDesign.GlassBackdropGain;
+        var offset = (float)DMDesign.GlassBackdropOffset;
+        var r = (1 - saturation) * 0.2126f;
+        var g = (1 - saturation) * 0.7152f;
+        var b = (1 - saturation) * 0.0722f;
+        using var material = new ColorMatrixEffect
+        {
+            Source = blur,
+            ColorMatrix = new()
+            {
+                M11 = gain * (r + saturation), M12 = gain * r, M13 = gain * r,
+                M21 = gain * g, M22 = gain * (g + saturation), M23 = gain * g,
+                M31 = gain * b, M32 = gain * b, M33 = gain * (b + saturation),
+                M44 = 1, M51 = offset, M52 = offset, M53 = offset,
+            },
+        };
+        using var target = new CanvasRenderTarget(device, frame.Width, frame.Height, 96);
+        using (var session = target.CreateDrawingSession())
+        {
+            session.DrawImage(material);
+        }
+        return new ScreenCapture.Frame
+        {
+            Width = frame.Width, Height = frame.Height, Bgra = target.GetPixelBytes(),
+        };
     }
 
     private void Apply(ScreenCapture.Frame frame)

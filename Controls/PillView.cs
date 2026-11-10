@@ -149,11 +149,12 @@ public sealed class PillView : Grid
         _minuteBox = new TextBox
         {
             Width = DMDesign.TimeFieldWidth,
-            // 单行 TextBox 模板把文字顶对齐，固定 24 高会让文字比时间块高约 4pt。
-            // 交给内容撑高（MinHeight=0）再由 VerticalAlignment 居中，才能和 TextBlock 对齐。
+            // 单行 TextBox 模板把文字顶对齐、行盒留白随字体变化；交给内容撑高（MinHeight=0）
+            // 再由 VerticalAlignment 居中。bundled MiSans 下实测仍偏上约 6pt，
+            // 用 top margin 12.5 补偿（居中时等效下移一半），与显示态 TextBlock 基线对齐。
             MinHeight = 0,
+            Margin = new Thickness(0, 12.5, 0, 0),
             FontSize = DMDesign.MinuteTextSize,
-            FontFamily = new FontFamily("Consolas"),
             Foreground = new SolidColorBrush(White),
             BorderThickness = new Thickness(0),
             Padding = new Thickness(0),
@@ -282,9 +283,9 @@ public sealed class PillView : Grid
             Foreground = new SolidColorBrush(White),
             BorderThickness = new Thickness(0),
             Padding = new Thickness(0),
-            // WinUI 单行 TextBox 的文字行在模板里仍偏上约 1 个逻辑像素，
-            // 居中后补 4 的下边距等效下移 2，和左侧时间块文字基线对齐。
-            Margin = new Thickness(9, 4, 0, 0),
+            // WinUI 单行 TextBox 模板文字顶对齐、行盒留白随字体变化；bundled MiSans 下
+            // 实测偏上约 6pt，top margin 12.5 等效下移一半，和左侧时间块文字基线对齐。
+            Margin = new Thickness(9, 12.5, 0, 0),
             VerticalAlignment = VerticalAlignment.Center,
             VerticalContentAlignment = VerticalAlignment.Center,
             TextWrapping = TextWrapping.NoWrap,
@@ -344,7 +345,7 @@ public sealed class PillView : Grid
         };
         _previewGlass.HorizontalAlignment = HorizontalAlignment.Stretch;
         _previewGlass.VerticalAlignment = VerticalAlignment.Stretch;
-        _previewGlass.ApplyShadow(0.28, 5);
+        _previewGlass.ApplyShadow(0.28, 5, 2);
         _previewGlass.ShowStroke = false;
         _previewGlass.CornerRadiusOverride = DMDesign.TimePreviewRadius;
         _previewText = MakeText(string.Empty, 12, FontWeights.SemiBold, White);

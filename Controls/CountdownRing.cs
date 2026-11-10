@@ -1,4 +1,5 @@
 using System;
+using System.Numerics;
 using AnchorWindows.DesignSystem;
 using AnchorWindows.Model;
 using Microsoft.UI;
@@ -132,18 +133,26 @@ public sealed class CountdownRing : Grid
             _deleteBadge.Visibility = Visibility.Collapsed;
             HoverChanged?.Invoke();
         };
-        Loaded += (_, _) =>
-        {
-            try
-            {
-                Shadow = new ThemeShadow();
-                Translation = new System.Numerics.Vector3(0, 0, 6);
-            }
-            catch
-            {
-            }
-        };
+        Loaded += (_, _) => AttachShadow();
     }
+
+    private void AttachShadow()
+    {
+        if (ShadowAttached)
+        {
+            return;
+        }
+        ShadowAttached = true;
+        VisualShadow.AttachFixed(this, Width, Height, 0.35, 6, 2, compositor =>
+        {
+            var ellipse = compositor.CreateEllipseGeometry();
+            ellipse.Center = new Vector2((float)(Width / 2), (float)(Height / 2));
+            ellipse.Radius = new Vector2((float)(Width / 2), (float)(Height / 2));
+            return ellipse;
+        });
+    }
+
+    private bool ShadowAttached { get; set; }
 
     private static PathGeometry XGeometry(double x1, double y1, double x2, double y2)
     {
