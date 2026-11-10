@@ -48,15 +48,19 @@ jobs:
 
       - name: Publish self-contained app
         shell: pwsh
-        # R2R and trimming stay off: cross-compiling ARM64 on an x64 runner is
-        # unreliable with ReadyToRun, and WinUI 3 does not tolerate trimming.
+        # Fully self-contained: BOTH the .NET runtime and the Windows App SDK
+        # runtime ship inside the output, so installing needs no extra downloads.
+        # (The old -p:PublishProfile path was not resolved by the SDK, which
+        # silently produced a framework-dependent build that demanded .NET 10.)
+        # R2R/trimming stay off: cross-compiling ARM64 and WinUI 3 dislikes trimming.
         run: >-
           dotnet publish AnchorWindows.csproj
           -c Release
           -f net10.0-windows10.0.19041.0
           -r ${{ matrix.rid }}
           -p:Platform=${{ matrix.platform }}
-          -p:PublishProfile=Properties/PublishProfiles/${{ matrix.profile }}.pubxml
+          -p:SelfContained=true
+          -p:WindowsAppSDKSelfContained=true
           -p:PublishReadyToRun=false
           -p:PublishTrimmed=false
           -o artifacts/${{ matrix.platform }}
