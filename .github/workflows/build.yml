@@ -1,4 +1,4 @@
-name: Build AnchorWindows (x86 / x64 / ARM64)
+name: Build AnchorWindows (x64 / ARM64)
 
 on:
   push:
@@ -9,52 +9,15 @@ on:
 permissions:
   contents: read
 
-env:
-  # Password for the throwaway self-signed cert bundle passed between jobs.
-  # It is not a secret: the cert only exists for CI builds and is published as .cer.
-  CERT_PASSWORD: anchor-ci-selfsigned
-
 jobs:
-  signing-cert:
-    name: Self-signed certificate
-    runs-on: windows-latest
-    steps:
-      - name: Create certificate (subject must match Package.appxmanifest Publisher)
-        shell: pwsh
-        run: |
-          $cert = New-SelfSignedCertificate `
-            -Type Custom `
-            -Subject "CN=chenchun" `
-            -KeyUsage DigitalSignature `
-            -FriendlyName "AnchorWindows CI self-signed" `
-            -CertStoreLocation "Cert:\CurrentUser\My" `
-            -TextExtension @("2.5.29.37={text}1.3.6.1.5.5.7.3.3") `
-            -NotAfter (Get-Date).AddYears(2)
-          $cert.Thumbprint | Out-File -Encoding ascii thumb.txt
-          $pwd = ConvertTo-SecureString -String $env:CERT_PASSWORD -Force -AsPlainText
-          Export-PfxCertificate -Cert $cert -FilePath AnchorWindows-Signing.pfx -Password $pwd | Out-Null
-          Export-Certificate -Cert $cert -FilePath AnchorWindows-Signing.cer -Type CERT | Out-Null
-          Write-Host "subject=$($cert.Subject) thumbprint=$($cert.Thumbprint)"
-
-      - name: Upload signing material
-        uses: actions/upload-artifact@v4
-        with:
-          name: signing
-          path: |
-            AnchorWindows-Signing.pfx
-            AnchorWindows-Signing.cer
-            thumb.txt
-          retention-days: 90
-
   build:
     name: ${{ matrix.platform }}
-    needs: signing-cert
     runs-on: windows-latest
     strategy:
       fail-fast: false
       matrix:
         include:
-          # x86 (32-bit) dropped: the app is x64/ARM64 only from here on.
+          # x86 (32-bit) dropped: the app is x64/ARM64 only.
           - platform: x64
             rid: win-x64
             profile: win-x64
@@ -73,22 +36,8 @@ jobs:
         with:
           dotnet-version: '10.0.x'
 
-      - name: Setup MSBuild (VS toolchain for WinUI 3 / MSIX)
+      - name: Setup MSBuild (VS toolchain for WinUI 3)
         uses: microsoft/setup-msbuild@v2
-
-      - name: Download signing material
-        uses: actions/download-artifact@v4
-        with:
-          name: signing
-
-      - name: Import certificate
-        shell: pwsh
-        run: |
-          $pwd = ConvertTo-SecureString -String $env:CERT_PASSWORD -Force -AsPlainText
-          Import-PfxCertificate -FilePath AnchorWindows-Signing.pfx -CertStoreLocation Cert:\CurrentUser\My -Password $pwd | Out-Null
-          $thumb = (Get-Content thumb.txt).Trim()
-          "CERT_THUMB=$thumb" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
-          Write-Host "imported cert $thumb"
 
       - name: Restore
         shell: pwsh
@@ -97,9 +46,9 @@ jobs:
           -r ${{ matrix.rid }}
           -p:Platform=${{ matrix.platform }}
 
-      - name: Publish self-contained app (portable zip)
+      - name: Publish self-contained app
         shell: pwsh
-        # R2R and trimming stay off: cross-compiling ARM64/x86 on an x64 runner is
+        # R2R and trimming stay off: cross-compiling ARM64 on an x64 runner is
         # unreliable with ReadyToRun, and WinUI 3 does not tolerate trimming.
         run: >-
           dotnet publish AnchorWindows.csproj
@@ -123,8 +72,9 @@ jobs:
 
       - name: Build EXE installer (Inno Setup)
         shell: pwsh
-        # Double-click install without touching PowerShell. The installer is
-        # unsigned, so SmartScreen shows a one-time "More info → Run anyway".
+        # Double-click install, no PowerShell and no certificate needed. The
+        # installer is unsigned, so SmartScreen shows a one-time "More info →
+        # Run anyway"; a purchased code-signing cert removes that prompt.
         run: |
           choco install innosetup --no-progress -y
           $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
@@ -132,52 +82,20 @@ jobs:
           & $iscc "/DMyArch=${{ matrix.platform }}" installer.iss
           Get-ChildItem installer-out | Format-Table Name, Length
 
-      - name: Pack signed MSIX
-        shell: pwsh
-        # Single-project MSIX: let the WinUI 3 targets generate the package layout,
-        # then sign it with the CI certificate whose subject matches the manifest.
-        run: |
-          msbuild AnchorWindows.csproj `
-            /restore `
-            /t:Publish `
-            /p:Configuration=Release `
-            /p:Platform=${{ matrix.platform }} `
-            /p:RuntimeIdentifier=${{ matrix.rid }} `
-            /p:PublishReadyToRun=false `
-            /p:PublishTrimmed=false `
-            /p:WindowsPackageType=MSIX `
-            /p:GenerateAppxPackageOnBuild=true `
-            /p:AppxPackageSigningEnabled=true `
-            /p:AppxBundle=Never `
-            /p:PackageCertificateThumbprint=$env:CERT_THUMB `
-            /p:AppxPackageDir="$PWD\msix\" `
-            /v:m `
-            /nologo
-
-      - name: Collect MSIX
-        shell: pwsh
-        run: |
-          $msix = Get-ChildItem -Path msix -Recurse -Filter *.msix | Select-Object -First 1
-          if (-not $msix) { throw "MSIX was not produced" }
-          Copy-Item $msix.FullName "AnchorWindows-${{ matrix.platform }}.msix"
-          Get-Item "AnchorWindows-${{ matrix.platform }}.msix" | Format-List Name, Length
-
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
         with:
           name: AnchorWindows-${{ matrix.platform }}
           path: |
             AnchorWindows-${{ matrix.platform }}.zip
-            AnchorWindows-${{ matrix.platform }}.msix
             installer-out/*.exe
           if-no-files-found: error
           retention-days: 90
 
   release:
     name: Publish installers
-    # Runs on every main build (updates the "latest" pre-release) and on v* tags
-    # (creates the versioned release). Artifacts alone are easy to miss, so the
-    # installers always end up somewhere discoverable on the Releases page.
+    # Every main build refreshes the "latest" pre-release; v* tags create a
+    # versioned release, so testers always have a stable download link.
     needs: build
     runs-on: ubuntu-latest
     permissions:
@@ -198,6 +116,4 @@ jobs:
           generate_release_notes: ${{ startsWith(github.ref, 'refs/tags/v') }}
           files: |
             packages/*.zip
-            packages/*.msix
             packages/**/*-setup.exe
-            packages/*.cer
