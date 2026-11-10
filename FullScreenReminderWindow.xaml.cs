@@ -51,6 +51,8 @@ public sealed partial class FullScreenReminderWindow : Window
     private readonly bool _isDark;
     private readonly Color _ink;
     private bool _closing;
+    private bool _closed;
+    private DispatcherQueueTimer? _closeFallback;
     private bool _backdropApplied;
     private Border? _snoozePanel;
 
@@ -203,6 +205,9 @@ public sealed partial class FullScreenReminderWindow : Window
 
     private void OnClosed(object sender, WindowEventArgs args)
     {
+        _closed = true;
+        _closeFallback?.Stop();
+        _closeFallback = null;
         _transparent.Dispose();
         _presenter.Remove(this);
     }
@@ -526,8 +531,33 @@ public sealed partial class FullScreenReminderWindow : Window
         Storyboard.SetTargetProperty(fade, "Opacity");
         var story = new Storyboard();
         story.Children.Add(fade);
-        story.Completed += (_, _) => Close();
+        story.Completed += (_, _) => CloseOnce();
         story.Begin();
+
+        // 兜底：全屏窗口透明后如果 Storyboard.Completed 没回调（曾实测卡住一次），
+        // 窗口会变成看不见但仍拦截全屏点击的幽灵窗，必须强制关掉。
+        _closeFallback = DispatcherQueue.CreateTimer();
+        _closeFallback.Interval = TimeSpan.FromMilliseconds(400);
+        _closeFallback.IsRepeating = false;
+        _closeFallback.Tick += (_, _) =>
+        {
+            _closeFallback?.Stop();
+            _closeFallback = null;
+            CloseOnce();
+        };
+        _closeFallback.Start();
+    }
+
+    private void CloseOnce()
+    {
+        if (_closed)
+        {
+            return;
+        }
+        _closed = true;
+        _closeFallback?.Stop();
+        _closeFallback = null;
+        Close();
     }
 
     private void ApplyChrome()
