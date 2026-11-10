@@ -12,6 +12,14 @@
                 <!-- Other merged dictionaries here -->
             </ResourceDictionary.MergedDictionaries>
             <!-- Other app resources here -->
+            <!-- 全局默认字体： bundled MiSans（文件夹引用把多个字重归到同一族）。
+                 代码里动态创建的 TextBlock / TextBox 也靠隐式样式继承到。 -->
+            <Style TargetType="TextBlock">
+                <Setter Property="FontFamily" Value="ms-appx:///Assets/Fonts/#MiSans" />
+            </Style>
+            <Style TargetType="TextBox">
+                <Setter Property="FontFamily" Value="ms-appx:///Assets/Fonts/#MiSans" />
+            </Style>
         </ResourceDictionary>
     </Application.Resources>
 </Application>

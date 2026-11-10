@@ -24,6 +24,7 @@
     <Content Include="Assets\Wide310x150Logo.scale-200.png" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="Assets\TrayIcon.ico" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="Assets\AnchorLogo.png" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Assets\Fonts\*.ttf" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="Sounds\*.wav" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
