@@ -1,0 +1,97 @@
+name: Build Store MSIX (unsigned)
+
+# Produces MSIX packages for Microsoft Store submission. The packages are
+# intentionally UNSIGNED: Partner Center re-signs them with a Microsoft
+# certificate after certification, so no code-signing cert / PFX / HSM is needed.
+#
+# Configure these repository secrets (from Partner Center ->
+# Product management -> View app identity details) before building a real
+# submission:
+#   STORE_IDENTITY_NAME, STORE_PUBLISHER, STORE_PUBLISHER_DISPLAY_NAME
+#
+# Keep the existing build.yml for the setup.exe / portable zip distribution.
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Package version (4th segment must be 0)'
+        required: true
+        default: '1.0.0.0'
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    name: ${{ matrix.platform }}
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: x64
+            rid: win-x64
+          - platform: ARM64
+            rid: win-arm64
+    env:
+      DOTNET_NOLOGO: true
+      DOTNET_CLI_TELEMETRY_OPTOUT: true
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Setup MSBuild (VS toolchain for single-project MSIX)
+        uses: microsoft/setup-msbuild@v2
+
+      - name: Apply Store identity to manifest
+        shell: pwsh
+        env:
+          STORE_IDENTITY_NAME: ${{ secrets.STORE_IDENTITY_NAME }}
+          STORE_PUBLISHER: ${{ secrets.STORE_PUBLISHER }}
+          STORE_PUBLISHER_DISPLAY_NAME: ${{ secrets.STORE_PUBLISHER_DISPLAY_NAME }}
+          STORE_PACKAGE_VERSION: ${{ inputs.version }}
+        run: ./store/apply-identity.ps1 -Manifest Package.appxmanifest
+
+      - name: Restore
+        shell: pwsh
+        run: >-
+          dotnet restore AnchorWindows.csproj
+          -r ${{ matrix.rid }}
+          -p:Platform=${{ matrix.platform }}
+
+      - name: Pack unsigned MSIX
+        shell: pwsh
+        run: |
+          $out = Join-Path $env:GITHUB_WORKSPACE 'msix'
+          & msbuild AnchorWindows.csproj /restore /t:Publish `
+            /p:Configuration=Release `
+            "/p:Platform=${{ matrix.platform }}" `
+            "/p:RuntimeIdentifier=${{ matrix.rid }}" `
+            /p:SelfContained=true `
+            /p:PublishReadyToRun=false `
+            /p:PublishTrimmed=false `
+            /p:WindowsPackageType=MSIX `
+            /p:GenerateAppxPackageOnBuild=true `
+            /p:AppxPackageSigningEnabled=false `
+            /p:AppxBundle=Never `
+            "/p:AppxPackageDir=$out" `
+            /v:m /nologo
+          if ($LASTEXITCODE -ne 0) { throw "msbuild failed with exit code $LASTEXITCODE" }
+          $pkg = Get-ChildItem $out -Recurse -Filter *.msix | Select-Object -First 1
+          if (-not $pkg) { throw 'MSIX was not produced' }
+          Copy-Item $pkg.FullName "AnchorWindows-${{ matrix.platform }}-store.msix"
+          Get-Item "AnchorWindows-${{ matrix.platform }}-store.msix" | Format-List Name, Length
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: AnchorWindows-store-${{ matrix.platform }}
+          path: AnchorWindows-${{ matrix.platform }}-store.msix
+          if-no-files-found: error
+          retention-days: 90
