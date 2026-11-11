@@ -74,7 +74,7 @@
 ## 出包前必须完成
 
 - [ ] 从「产品管理 → 查看产品标识」拿到 `Package/Identity Name`、`Publisher`、`PublisherDisplayName`，配置为仓库 secrets：`STORE_IDENTITY_NAME` / `STORE_PUBLISHER` / `STORE_PUBLISHER_DISPLAY_NAME`
-- [ ] 运行 `.github/workflows/store.yml`（手动触发，填版本号，第四段必须为 0）产出未签名 MSIX
+- [ ] 运行 `.github/workflows/build.yml`（每次 push 自动构建；发版时用手动触发指定版本号，第四段必须为 0）产出未签名 MSIX
 - [ ] 本地跑 Windows 应用认证工具包（WACK）
 - [ ] ⚠️ 回归：MSIX 容器化会让 `HKCU\...\Run` 自启动写入被虚拟化，需改用 `windows.startupTask` 扩展 + `StartupTask` API；AppData 路径会重定向，检查设置与历史记录的存储逻辑
 - [ ] 名称保留后 3 个月内提交，否则名称会被释放

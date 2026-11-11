@@ -1,23 +1,37 @@
-name: Build AnchorWindows (x64 / ARM64)
+name: Build AnchorWindows (Store MSIX)
+
+# Anchor ships as MSIX only. Packages are intentionally UNSIGNED: Partner
+# Center re-signs them with a Microsoft certificate after certification, so no
+# code-signing cert / PFX / HSM / user-side PowerShell step is needed.
+#
+# Before a real Store submission, set these repository secrets (Partner Center
+# -> Product management -> View app identity details):
+#   STORE_IDENTITY_NAME, STORE_PUBLISHER, STORE_PUBLISHER_DISPLAY_NAME
+# Until then the build keeps the local dev identity and is usable for WACK
+# testing only - it cannot be uploaded to Partner Center.
 
 on:
   push:
     branches: [main]
     tags: ['v*']
   workflow_dispatch:
+    inputs:
+      version:
+        description: 'Package version (4th segment must be 0)'
+        required: true
+        default: '1.0.0.0'
 
 permissions:
   contents: read
 
 jobs:
-  build:
-    name: ${{ matrix.platform }}
+  package:
+    name: MSIX ${{ matrix.platform }}
     runs-on: windows-latest
     strategy:
       fail-fast: false
       matrix:
         include:
-          # x86 (32-bit) dropped: the app is x64/ARM64 only.
           - platform: x64
             rid: win-x64
           - platform: ARM64
@@ -34,8 +48,17 @@ jobs:
         with:
           dotnet-version: '10.0.x'
 
-      - name: Setup MSBuild (VS toolchain for WinUI 3)
+      - name: Setup MSBuild (VS toolchain for single-project MSIX)
         uses: microsoft/setup-msbuild@v2
+
+      - name: Apply Store identity to manifest
+        shell: pwsh
+        env:
+          STORE_IDENTITY_NAME: ${{ secrets.STORE_IDENTITY_NAME }}
+          STORE_PUBLISHER: ${{ secrets.STORE_PUBLISHER }}
+          STORE_PUBLISHER_DISPLAY_NAME: ${{ secrets.STORE_PUBLISHER_DISPLAY_NAME }}
+          STORE_PACKAGE_VERSION: ${{ inputs.version || '1.0.0.0' }}
+        run: ./store/apply-identity.ps1 -Manifest Package.appxmanifest
 
       - name: Restore
         shell: pwsh
@@ -44,146 +67,44 @@ jobs:
           -r ${{ matrix.rid }}
           -p:Platform=${{ matrix.platform }}
 
-      - name: Publish self-contained app
-        shell: pwsh
-        # Fully self-contained: BOTH the .NET runtime and the Windows App SDK
-        # runtime ship inside the output, so installing needs no extra downloads.
-        # R2R/trimming stay off: cross-compiling ARM64 and WinUI 3 dislikes trimming.
-        run: >-
-          dotnet publish AnchorWindows.csproj
-          -c Release
-          -f net10.0-windows10.0.19041.0
-          -r ${{ matrix.rid }}
-          -p:Platform=${{ matrix.platform }}
-          -p:SelfContained=true
-          -p:WindowsAppSDKSelfContained=true
-          -p:PublishReadyToRun=false
-          -p:PublishTrimmed=false
-          -o artifacts/${{ matrix.platform }}
-          --no-restore
-
-      # ---------------------------------------------------------------------
-      # Code signing. Windows 11 Smart App Control / SmartScreen block binaries
-      # whose signature chain is not trusted. A self-signed certificate does
-      # NOT fix this: the chain must terminate at a publicly trusted CA.
-      #
-      # Two mutually exclusive providers, both optional. Configure either set
-      # of repository secrets and every push is signed automatically:
-      #
-      #   A) Azure Artifact Signing (formerly Trusted Signing) - recommended
-      #      AZURE_TENANT_ID, AZURE_CLIENT_ID, AZURE_CLIENT_SECRET
-      #      AZURE_SIGNING_ENDPOINT, AZURE_SIGNING_ACCOUNT, AZURE_SIGNING_PROFILE
-      #
-      #   B) PFX from a purchased OV/EV code-signing certificate
-      #      WINDOWS_SIGNING_PFX_BASE64 (base64 of the .pfx), WINDOWS_SIGNING_PFX_PASSWORD
-      #
-      # IMPORTANT: the published AnchorWindows.exe must be signed BEFORE Inno
-      # Setup packs it. Signing only setup.exe leaves the installed app
-      # unsigned, which is exactly why the app installs but will not launch.
-      # ---------------------------------------------------------------------
-      - name: Detect code-signing configuration
-        id: signing
-        shell: pwsh
-        env:
-          AZ_TENANT:   ${{ secrets.AZURE_TENANT_ID }}
-          AZ_CLIENT:   ${{ secrets.AZURE_CLIENT_ID }}
-          AZ_SECRET:   ${{ secrets.AZURE_CLIENT_SECRET }}
-          AZ_ENDPOINT: ${{ secrets.AZURE_SIGNING_ENDPOINT }}
-          AZ_ACCOUNT:  ${{ secrets.AZURE_SIGNING_ACCOUNT }}
-          AZ_PROFILE:  ${{ secrets.AZURE_SIGNING_PROFILE }}
-          PFX_B64:     ${{ secrets.WINDOWS_SIGNING_PFX_BASE64 }}
-          PFX_PASS:    ${{ secrets.WINDOWS_SIGNING_PFX_PASSWORD }}
-        run: |
-          $azure = [bool]($env:AZ_TENANT -and $env:AZ_CLIENT -and $env:AZ_SECRET -and $env:AZ_ENDPOINT -and $env:AZ_ACCOUNT -and $env:AZ_PROFILE)
-          $pfx   = [bool]($env:PFX_B64 -and $env:PFX_PASS)
-          "azure=$($azure.ToString().ToLower())" >> $env:GITHUB_OUTPUT
-          "pfx=$($pfx.ToString().ToLower())"   >> $env:GITHUB_OUTPUT
-          if ($azure) {
-            Write-Host 'Code signing: Azure Artifact Signing'
-          } elseif ($pfx) {
-            Write-Host 'Code signing: PFX + signtool'
-          } else {
-            Write-Host '::warning::No code-signing credentials configured - packages will be UNSIGNED and Windows 11 Smart App Control / SmartScreen will block them on patched systems.'
-          }
-
-      - name: Sign app binary (Azure Artifact Signing)
-        if: steps.signing.outputs.azure == 'true'
-        uses: azure/artifact-signing-action@v2
-        with:
-          azure-tenant-id: ${{ secrets.AZURE_TENANT_ID }}
-          azure-client-id: ${{ secrets.AZURE_CLIENT_ID }}
-          azure-client-secret: ${{ secrets.AZURE_CLIENT_SECRET }}
-          endpoint: ${{ secrets.AZURE_SIGNING_ENDPOINT }}
-          signing-account-name: ${{ secrets.AZURE_SIGNING_ACCOUNT }}
-          certificate-profile-name: ${{ secrets.AZURE_SIGNING_PROFILE }}
-          files: ${{ github.workspace }}\artifacts\${{ matrix.platform }}\AnchorWindows.exe
-          file-digest: SHA256
-          timestamp-rfc3161: http://timestamp.acs.microsoft.com
-          timestamp-digest: SHA256
-
-      - name: Sign app binary (PFX)
-        if: steps.signing.outputs.pfx == 'true' && steps.signing.outputs.azure != 'true'
-        shell: pwsh
-        env:
-          WINDOWS_SIGNING_PFX_BASE64: ${{ secrets.WINDOWS_SIGNING_PFX_BASE64 }}
-          WINDOWS_SIGNING_PFX_PASSWORD: ${{ secrets.WINDOWS_SIGNING_PFX_PASSWORD }}
-        run: ./sign.ps1 -Path "artifacts/${{ matrix.platform }}/AnchorWindows.exe"
-
-      - name: Zip portable package
-        shell: pwsh
-        run: >-
-          Compress-Archive
-          -Path "artifacts/${{ matrix.platform }}/*"
-          -DestinationPath "AnchorWindows-${{ matrix.platform }}.zip"
-          -CompressionLevel Optimal
-
-      - name: Build EXE installer (Inno Setup)
+      - name: Pack unsigned MSIX
         shell: pwsh
         run: |
-          choco install innosetup --no-progress -y
-          $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
-          if (-not (Test-Path $iscc)) { throw "ISCC.exe not found" }
-          & $iscc "/DMyArch=${{ matrix.platform }}" installer.iss
-          Get-ChildItem installer-out | Format-Table Name, Length
+          $out = Join-Path $env:GITHUB_WORKSPACE 'msix'
+          New-Item -ItemType Directory -Path $out -Force | Out-Null
+          & msbuild AnchorWindows.csproj /restore /t:Publish `
+            /p:Configuration=Release `
+            "/p:Platform=${{ matrix.platform }}" `
+            "/p:RuntimeIdentifier=${{ matrix.rid }}" `
+            /p:SelfContained=true `
+            /p:PublishReadyToRun=false `
+            /p:PublishTrimmed=false `
+            /p:WindowsPackageType=MSIX `
+            /p:GenerateAppxPackageOnBuild=true `
+            /p:AppxPackageSigningEnabled=false `
+            /p:AppxBundle=Never `
+            "/p:AppxPackageDir=$out\" `
+            /v:m /nologo
+          if ($LASTEXITCODE -ne 0) { throw "msbuild failed with exit code $LASTEXITCODE" }
+          $pkg = Get-ChildItem -Path $env:GITHUB_WORKSPACE -Recurse -Filter *.msix -ErrorAction SilentlyContinue |
+            Where-Object { $_.FullName -notmatch '\\(bin|obj)\\' } |
+            Sort-Object LastWriteTime -Descending |
+            Select-Object -First 1
+          if (-not $pkg) { throw 'MSIX was not produced' }
+          Copy-Item $pkg.FullName "AnchorWindows-${{ matrix.platform }}-store.msix"
+          Get-Item "AnchorWindows-${{ matrix.platform }}-store.msix" | Format-List Name, Length
 
-      - name: Sign installer (Azure Artifact Signing)
-        if: steps.signing.outputs.azure == 'true'
-        uses: azure/artifact-signing-action@v2
-        with:
-          azure-tenant-id: ${{ secrets.AZURE_TENANT_ID }}
-          azure-client-id: ${{ secrets.AZURE_CLIENT_ID }}
-          azure-client-secret: ${{ secrets.AZURE_CLIENT_SECRET }}
-          endpoint: ${{ secrets.AZURE_SIGNING_ENDPOINT }}
-          signing-account-name: ${{ secrets.AZURE_SIGNING_ACCOUNT }}
-          certificate-profile-name: ${{ secrets.AZURE_SIGNING_PROFILE }}
-          files: ${{ github.workspace }}\installer-out\AnchorWindows-${{ matrix.platform }}-setup.exe
-          file-digest: SHA256
-          timestamp-rfc3161: http://timestamp.acs.microsoft.com
-          timestamp-digest: SHA256
-
-      - name: Sign installer (PFX)
-        if: steps.signing.outputs.pfx == 'true' && steps.signing.outputs.azure != 'true'
-        shell: pwsh
-        env:
-          WINDOWS_SIGNING_PFX_BASE64: ${{ secrets.WINDOWS_SIGNING_PFX_BASE64 }}
-          WINDOWS_SIGNING_PFX_PASSWORD: ${{ secrets.WINDOWS_SIGNING_PFX_PASSWORD }}
-        run: ./sign.ps1 -Path "installer-out/AnchorWindows-${{ matrix.platform }}-setup.exe"
-
-      - name: Upload artifacts
+      - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: AnchorWindows-${{ matrix.platform }}
-          path: |
-            AnchorWindows-${{ matrix.platform }}.zip
-            installer-out/*.exe
+          name: AnchorWindows-store-${{ matrix.platform }}
+          path: AnchorWindows-${{ matrix.platform }}-store.msix
           if-no-files-found: error
           retention-days: 90
 
   release:
-    name: Publish installers
-    # Every main build refreshes the "latest" pre-release; v* tags create a
-    # versioned release, so testers always have a stable download link.
-    needs: build
+    name: Publish MSIX packages
+    needs: package
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -201,6 +122,13 @@ jobs:
           name: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || 'Latest build' }}
           prerelease: ${{ !startsWith(github.ref, 'refs/tags/v') }}
           generate_release_notes: ${{ startsWith(github.ref, 'refs/tags/v') }}
-          files: |
-            packages/*.zip
-            packages/**/*-setup.exe
+          body: |
+            Unsigned MSIX packages for **Microsoft Store submission / WACK testing**.
+
+            These files are NOT installable by double-clicking - an unsigned MSIX
+            has no trusted signature. End users install Anchor from the
+            Microsoft Store, where Microsoft re-signs the package after
+            certification. Download these only to upload them in Partner Center.
+
+            `x64` for Intel/AMD PCs, `ARM64` for Snapdragon / Copilot+ devices.
+          files: packages/*.msix
