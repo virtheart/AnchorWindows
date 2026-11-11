@@ -44,15 +44,32 @@ if ($version) {
     if ($version -notmatch '^\d+\.\d+\.\d+\.0$') {
         throw "Version must have 0 as its fourth segment (Store reserves it), got: $version"
     }
-    $text = [regex]::Replace($text, 'Version="\d+\.\d+\.\d+\.\d+"', "Version=`"$version`"")
+    # Only rewrite the Version attribute INSIDE <Identity>. A naive replace of
+    # 'Version="x.x.x.x"' also hits MinVersion on TargetDeviceFamily.
+    $pattern = '(?s)(<Identity\b[^>]*?\sVersion=")\d+\.\d+\.\d+\.\d+(")'
+    $replacement = '${1}' + $version + '${2}'
+    if (-not [regex]::IsMatch($text, $pattern)) {
+        throw 'Could not locate the Identity Version attribute'
+    }
+    $text = [regex]::Replace($text, $pattern, $replacement)
+    $min = [regex]::Match($text, 'MinVersion="([^"]+)"').Groups[1].Value
+    if ($min -eq $version) { throw "TargetDeviceFamily MinVersion was corrupted ($min)" }
 }
 
-if ($configured -and $text -eq $original) {
-    throw 'No substitutions applied - the manifest layout changed. Inspect Package.appxmanifest and update this script.'
+if ($configured) {
+    foreach ($value in @($name, $pub, $pubName)) {
+        if (-not $text.Contains($value)) { throw "Store identity value was not written: $value" }
+    }
+    if ($text -eq $original) {
+        throw 'No substitutions applied - the manifest layout changed. Inspect Package.appxmanifest and update this script.'
+    }
 }
 
 [IO.File]::WriteAllText($Manifest, $text, [Text.UTF8Encoding]::new($true))
 
 Write-Host '--- resulting identity ---'
-Select-String -Path $Manifest -Pattern 'Name="|Publisher="|PublisherDisplayName|TargetDeviceFamily|Version="' |
-    ForEach-Object { $_.Line.Trim() }
+Write-Host ([regex]::Match($text, '(?s)<Identity[\s\S]*?/>').Value)
+Write-Host '--- target families ---'
+[regex]::Matches($text, '<TargetDeviceFamily[^>]*/>') | ForEach-Object { Write-Host $_.Value }
+Write-Host '--- publisher display name ---'
+Write-Host ([regex]::Match($text, '<PublisherDisplayName>[^<]*</PublisherDisplayName>').Value)
