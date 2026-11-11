@@ -44,7 +44,7 @@
         <uap:SplashScreen Image="Assets\SplashScreen.png" />
       </uap:VisualElements>
       <Extensions>
-        <uap5:Extension Category="windows.startupTask" Executable="$targetnametoken$.exe" EntryPoint="$targetentrypoint$">
+        <uap5:Extension Category="windows.startupTask">
           <uap5:StartupTask TaskId="AnchorStartup" Enabled="false" DisplayName="Anchor" />
         </uap5:Extension>
       </Extensions>
