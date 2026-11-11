@@ -44,12 +44,13 @@
 
 > Anchor 是一款打包为 MSIX 的 WinUI 3 桌面计时器应用。
 >
-> - 清单中声明 `runFullTrust` 受限能力，用于：创建始终置顶的桌面小组件窗口、注册全局快捷键、读写本机设置、到点弹出全屏提醒窗口。应用不使用该能力执行提权操作，也不修改系统设置以外的位置（开机自启动写入当前用户 Run 项）。
+> - 清单中声明 `runFullTrust` 受限能力，用于：创建始终置顶的桌面小组件窗口、注册全局快捷键、读写本机设置、到点弹出全屏提醒窗口。应用不使用该能力执行提权操作。
+> - 开机自启动通过清单中的 `windows.startupTask` 扩展（`AnchorStartup`）实现：用户在应用设置里开启时由系统弹出确认框，应用不写注册表 Run 项。
 > - 应用不需要登录、不联网、不请求账号；下载后直接启动即可测试全部功能。
 > - 建议测试路径：启动 → 在桌面小组件上设定一个 1 分钟计时 → 观察圆环倒计时 → 等待全屏提醒 → 打开设置页查看历史记录与快捷键。
 > - 包未做代码签名，按 Microsoft Store MSIX 提交规则由商店在认证后重新签名。
 
-> ⚠️ 若最终改用了 `windows.startupTask`（打包应用推荐做法），认证说明里的自启动描述要同步改成「通过 StartupTask API 请求用户启用」。
+> ✅ 自启动已改用 `windows.startupTask` + `StartupTask` API，不再写 `HKCU\...\Run`。
 
 ## 屏幕截图（至少 1 张，建议 4 张）
 
@@ -76,5 +77,6 @@
 - [ ] 从「产品管理 → 查看产品标识」拿到 `Package/Identity Name`、`Publisher`、`PublisherDisplayName`，配置为仓库 secrets：`STORE_IDENTITY_NAME` / `STORE_PUBLISHER` / `STORE_PUBLISHER_DISPLAY_NAME`
 - [ ] 运行 `.github/workflows/build.yml`（每次 push 自动构建；发版时用手动触发指定版本号，第四段必须为 0）产出未签名 MSIX
 - [ ] 本地跑 Windows 应用认证工具包（WACK）
-- [ ] ⚠️ 回归：MSIX 容器化会让 `HKCU\...\Run` 自启动写入被虚拟化，需改用 `windows.startupTask` 扩展 + `StartupTask` API；AppData 路径会重定向，检查设置与历史记录的存储逻辑
+- [x] 自启动已改用 `windows.startupTask` 扩展 + `StartupTask` API（提交前需在真机确认系统确认框与开关状态同步）
+- [ ] ⚠️ AppData 路径在 MSIX 下会重定向，检查设置与历史记录的存储逻辑
 - [ ] 名称保留后 3 个月内提交，否则名称会被释放

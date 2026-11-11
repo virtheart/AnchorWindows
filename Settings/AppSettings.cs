@@ -5,7 +5,6 @@ using System.IO;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using AnchorWindows.Services;
-using Microsoft.Win32;
 
 namespace AnchorWindows.Settings;
 
@@ -67,12 +66,6 @@ public sealed class AppSettings : INotifyPropertyChanged
     };
 
     public static AppSettings Shared { get; } = new();
-
-    private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
-    private const string RunValue = "AnchorWindows";
-    // Windows records per-entry enable/disable state here; a 0x03 first byte keeps
-    // the Run value ignored even though it exists.
-    private const string StartupApprovedKey = @"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
 
     private readonly string _path;
     private bool _loading;
@@ -140,7 +133,6 @@ public sealed class AppSettings : INotifyPropertyChanged
             if (Set(ref _launchAtLogin, value))
             {
                 Save();
-                ApplyLaunchAtLogin(value);
             }
         }
     }
@@ -290,7 +282,6 @@ public sealed class AppSettings : INotifyPropertyChanged
         }
 
         Loc.Language = _language;
-        _launchAtLogin = ReadLaunchAtLogin();
     }
 
     private void Save()
@@ -353,83 +344,4 @@ public sealed class AppSettings : INotifyPropertyChanged
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
     }
 
-    // ---- 开机启动（HKCU Run） ----
-    private static bool ReadLaunchAtLogin()
-    {
-        try
-        {
-            using var key = Registry.CurrentUser.OpenSubKey(RunKey);
-            var raw = key?.GetValue(RunValue) as string;
-            if (string.IsNullOrEmpty(raw))
-            {
-                return false;
-            }
-
-            // The Run entry stores the executable path at the time it was enabled.
-            // After switching install layout (MSIX -> installer, or a moved folder)
-            // that path points at a dead WindowsApps / old directory, so the toggle
-            // still reads "on" while startup silently does nothing. Rewrite it.
-            var registered = raw.Trim().Trim('"');
-            var current = Environment.ProcessPath;
-            if (!string.IsNullOrEmpty(current)
-                && !string.Equals(registered, current, StringComparison.OrdinalIgnoreCase))
-            {
-                ApplyLaunchAtLogin(true);
-            }
-            return true;
-        }
-        catch
-        {
-            return false;
-        }
-    }
-
-    private static void ApplyLaunchAtLogin(bool enable)
-    {
-        try
-        {
-            using var key = Registry.CurrentUser.OpenSubKey(RunKey, writable: true)
-                            ?? Registry.CurrentUser.CreateSubKey(RunKey);
-            if (key == null)
-            {
-                return;
-            }
-            if (enable)
-            {
-                var exe = Environment.ProcessPath ?? System.Diagnostics.Process.GetCurrentProcess().MainModule?.FileName;
-                if (!string.IsNullOrEmpty(exe))
-                {
-                    key.SetValue(RunValue, $"\u0022{exe}\u0022");
-                    MarkStartupApproved();
-                }
-            }
-            else
-            {
-                key.DeleteValue(RunValue, throwOnMissingValue: false);
-            }
-        }
-        catch
-        {
-        }
-    }
-
-    /// <summary>
-    /// Windows keeps a separate enable flag per startup entry. Without clearing it
-    /// the Run value can exist while the entry stays disabled in Task Manager /
-    /// Settings → Startup, which looks like "the toggle does nothing".
-    /// </summary>
-    private static void MarkStartupApproved()
-    {
-        try
-        {
-            using var approved = Registry.CurrentUser.CreateSubKey(StartupApprovedKey);
-            approved?.SetValue(
-                RunValue,
-                new byte[] { 0x02, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
-                RegistryValueKind.Binary);
-        }
-        catch
-        {
-        }
-    }
 }

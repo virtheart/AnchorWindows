@@ -19,12 +19,12 @@ public sealed partial class GeneralPage : Page
         Loaded += OnLoaded;
     }
 
-    private void OnLoaded(object sender, RoutedEventArgs e)
+    private async void OnLoaded(object sender, RoutedEventArgs e)
     {
         ApplyText();
         _loading = true;
         LanguageCombo.SelectedIndex = (int)_settings.Language;
-        LaunchToggle.IsOn = _settings.LaunchAtLogin;
+        LaunchToggle.IsOn = await StartupTaskService.IsEnabledAsync();
         MenuBarToggle.IsOn = _settings.MenuBarMode;
         _loading = false;
         UpdatePlan();
@@ -68,12 +68,25 @@ public sealed partial class GeneralPage : Page
         UpdatePlan();
     }
 
-    private void LaunchToggle_Toggled(object sender, RoutedEventArgs e)
+    private async void LaunchToggle_Toggled(object sender, RoutedEventArgs e)
     {
-        if (!_loading)
+        if (_loading)
         {
-            _settings.LaunchAtLogin = LaunchToggle.IsOn;
+            return;
         }
+
+        var desired = LaunchToggle.IsOn;
+        var applied = await StartupTaskService.SetEnabledAsync(desired);
+        if (!applied)
+        {
+            // Revert when Windows (or the user's policy) refused the change.
+            _loading = true;
+            LaunchToggle.IsOn = !desired;
+            _loading = false;
+            return;
+        }
+
+        _settings.LaunchAtLogin = LaunchToggle.IsOn;
     }
 
     private void MenuBarToggle_Toggled(object sender, RoutedEventArgs e)
