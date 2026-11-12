@@ -19,9 +19,12 @@ public sealed partial class SettingsWindow : Window
     private readonly AppSettings _settings = AppSettings.Shared;
     private string _selectedTag = "general";
     private bool _sized;
+    private readonly bool _startOnAccount;
 
-    public SettingsWindow()
+    /// <summary>startOnAccount：启动即要求登录时，把设置窗口直接停在账号页。</summary>
+    public SettingsWindow(bool startOnAccount = false)
     {
+        _startOnAccount = startOnAccount;
         InitializeComponent();
         _settings.PropertyChanged += OnSettingsChanged;
         Closed += OnClosed;
@@ -48,8 +51,21 @@ public sealed partial class SettingsWindow : Window
 
         if (ContentFrame.Content == null)
         {
-            NavView.SelectedItem = NavView.MenuItems[0];
+            NavView.SelectedItem = _startOnAccount ? AccountItem : GeneralItem;
         }
+    }
+
+    /// <summary>由 App 在「未登录 / 额度用尽」时把窗口切到对应页签。</summary>
+    public void SelectAccount() => Select("account", AccountItem);
+    public void SelectGeneral() => Select("general", GeneralItem);
+
+    private void Select(string tag, NavigationViewItem item)
+    {
+        // 搜索框有内容时 AccountItem 可能被过滤成 Collapsed，先清空再选中
+        NavSearch.Text = string.Empty;
+        ApplyFilter(string.Empty);
+        NavView.SelectedItem = item;
+        _selectedTag = tag;
     }
 
     private void OnClosed(object sender, WindowEventArgs args)
@@ -67,6 +83,7 @@ public sealed partial class SettingsWindow : Window
 
     private void ApplyText()
     {
+        AccountItem.Content = Loc.T("Account");
         GeneralItem.Content = Loc.T("General");
         WidgetItem.Content = Loc.T("Widget");
         NotificationsItem.Content = Loc.T("Notifications");
@@ -81,6 +98,7 @@ public sealed partial class SettingsWindow : Window
 
     private static string TitleKey(string tag) => tag switch
     {
+        "account" => "Account",
         "widget" => "Widget",
         "notifications" => "Notifications",
         "focus" => "Focus",
@@ -111,6 +129,7 @@ public sealed partial class SettingsWindow : Window
             return hit;
         }
 
+        var account = Match(AccountItem, "Account");
         var general = Match(GeneralItem, "General");
         var widget = Match(WidgetItem, "Widget");
         var notifications = Match(NotificationsItem, "Notifications");
@@ -119,7 +138,7 @@ public sealed partial class SettingsWindow : Window
         var about = Match(AboutItem, "About");
 
         var middle = widget || notifications || focus;
-        TopSeparator.Visibility = general && middle ? Visibility.Visible : Visibility.Collapsed;
+        TopSeparator.Visibility = (account || general) && middle ? Visibility.Visible : Visibility.Collapsed;
         BottomSeparator.Visibility = middle && (shortcuts || about) ? Visibility.Visible : Visibility.Collapsed;
     }
 
@@ -135,6 +154,7 @@ public sealed partial class SettingsWindow : Window
 
         var page = tag switch
         {
+            "account" => typeof(AccountPage),
             "general" => typeof(GeneralPage),
             "widget" => typeof(WidgetPage),
             "notifications" => typeof(NotificationsPage),

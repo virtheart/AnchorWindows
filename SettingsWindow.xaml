@@ -49,6 +49,11 @@
         </NavigationView.AutoSuggestBox>
 
         <NavigationView.MenuItems>
+            <NavigationViewItem x:Name="AccountItem" Tag="account">
+                <NavigationViewItem.Icon>
+                    <FontIcon Glyph="&#xE77B;" />
+                </NavigationViewItem.Icon>
+            </NavigationViewItem>
             <NavigationViewItem x:Name="GeneralItem" Tag="general">
                 <NavigationViewItem.Icon>
                     <FontIcon Glyph="&#xE713;" />

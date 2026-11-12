@@ -4,6 +4,7 @@ using AnchorWindows.Services;
 using AnchorWindows.Settings;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Windows.System;
 
 namespace AnchorWindows.Settings.Panes;
 
@@ -17,7 +18,11 @@ public sealed partial class GeneralPage : Page
     {
         InitializeComponent();
         Loaded += OnLoaded;
+        Unloaded += (_, _) => Entitlements.Shared.Changed -= OnEntitlementsChanged;
+        Entitlements.Shared.Changed += OnEntitlementsChanged;
     }
+
+    private void OnEntitlementsChanged() => DispatcherQueue.TryEnqueue(UpdatePlan);
 
     private async void OnLoaded(object sender, RoutedEventArgs e)
     {
@@ -46,15 +51,19 @@ public sealed partial class GeneralPage : Page
 
         PlanHeader.Text = Loc.T("Plan");
         GetProButton.Content = Loc.T("Get PRO");
-        PlanHint.Text = Loc.T("Local demo build: a real in-app purchase needs App Store Connect products and code signing.");
+        PlanHint.Text = Loc.T("Free accounts can create 5 reminders per day. PRO is tied to your Anchor account; upgrade on our website.");
     }
 
     private void UpdatePlan()
     {
-        PlanCard.Title = _settings.IsPro
+        var e = Entitlements.Shared;
+        PlanCard.Title = e.IsPro
             ? Loc.T("PRO unlocked")
-            : Loc.T("Free version — up to %lld reminders", DMDesign.FreeTimerLimit);
-        GetProButton.Visibility = _settings.IsPro ? Visibility.Collapsed : Visibility.Visible;
+            : Loc.T("Free — 5 new reminders per day");
+        PlanCard.Description = e.IsPro
+            ? Loc.T("Unlimited reminders every day.")
+            : Loc.T("%lld of %lld creations left today", e.Remaining ?? 0, e.DailyLimit);
+        GetProButton.Visibility = e.IsPro ? Visibility.Collapsed : Visibility.Visible;
     }
 
     private void LanguageCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -97,9 +106,11 @@ public sealed partial class GeneralPage : Page
         }
     }
 
-    private void GetProButton_Click(object sender, RoutedEventArgs e)
+    /// <summary>套餐由服务端账号决定，客户端不再提供本地一键解锁；引导到官网开通。</summary>
+    private async void GetProButton_Click(object sender, RoutedEventArgs e)
     {
-        _settings.IsPro = true;
-        UpdatePlan();
+        var baseUri = AccountService.Shared.BaseUri;
+        if (baseUri is null) return;
+        await Launcher.LaunchUriAsync(new Uri(baseUri, "features"));
     }
 }

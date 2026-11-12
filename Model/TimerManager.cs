@@ -79,7 +79,9 @@ public sealed class TimerManager : INotifyPropertyChanged
         .OrderBy(t => t.FireDate)
         .FirstOrDefault();
 
-    public bool CanCreate => _settings.IsPro || Active.Count < DMDesign.FreeTimerLimit;
+    /// 免费额度按「当日新建次数」算（服务端按账号统计），不再是同时进行中的数量。
+    /// 未登录一律不允许创建。
+    public bool CanCreate => Entitlements.Shared.CanCreate;
 
     public void Start(DispatcherQueue dispatcher)
     {
@@ -192,11 +194,19 @@ public sealed class TimerManager : INotifyPropertyChanged
 
     public bool Create(string title, double duration, TimerMode mode)
     {
+        if (!AccountService.Shared.IsSignedIn)
+        {
+            SetLastMessage(Loc.T("Sign in to create reminders"));
+            Entitlements.RaiseRequireSignIn();
+            return false;
+        }
         if (!CanCreate)
         {
+            var e = Entitlements.Shared;
             SetLastMessage(Loc.T(
-                "Free version supports up to %lld reminders. Upgrade to PRO for unlimited.",
-                DMDesign.FreeTimerLimit));
+                "Daily limit reached (%lld/%lld). Upgrade to PRO for unlimited reminders.",
+                e.UsedToday, e.DailyLimit));
+            Entitlements.RaiseRequireUpgrade();
             return false;
         }
         if (duration <= 0)
@@ -245,7 +255,11 @@ public sealed class TimerManager : INotifyPropertyChanged
         }
         timer.Title = (title ?? string.Empty).Trim();
         timer.Mode = mode;
-        Submitted.Add(id);
+        // 只有「草稿 → 正式提醒」这一次算当日新建；与服务端口径一致（草稿不同步、不计数）
+        if (Submitted.Add(id))
+        {
+            Entitlements.Shared.ConsumeLocal();
+        }
         Persist();
         Changed?.Invoke();
     }
@@ -351,6 +365,96 @@ public sealed class TimerManager : INotifyPropertyChanged
         }
     }
 
+    // MARK: - 账号同步（见 SyncService）
+
+    /// <summary>需要上传的计时器：已提交的进行中项 + 全部历史。未提交的胶囊草稿不同步。</summary>
+    public List<WireTimer> SyncableWire() =>
+        Active.Where(t => Submitted.Contains(t.Id)).Concat(History).Select(ToWire).ToList();
+
+    private static long Ms(DateTime utc)
+    {
+        var u = utc.Kind == DateTimeKind.Unspecified ? DateTime.SpecifyKind(utc, DateTimeKind.Utc) : utc.ToUniversalTime();
+        return new DateTimeOffset(u).ToUnixTimeMilliseconds();
+    }
+
+    private static DateTime FromMs(long ms) => DateTimeOffset.FromUnixTimeMilliseconds(ms).UtcDateTime;
+
+    private static WireTimer ToWire(TimerReminder t) => new()
+    {
+        Id = t.Id.ToString().ToLowerInvariant(),
+        Title = t.Title ?? string.Empty,
+        Duration = t.Duration,
+        CreatedAt = Ms(t.CreatedAt),
+        FireDate = Ms(t.FireDate),
+        Mode = t.Mode == TimerMode.Task ? "Task" : "Reminder",
+        State = t.State.ToString().ToLowerInvariant(),
+        PausedRemaining = t.PausedRemaining,
+        CompletedAt = t.CompletedAt.HasValue ? Ms(t.CompletedAt.Value) : null,
+    };
+
+    /// <summary>应用来自其他设备的变更（不会回传：SyncService 已先记下该版本）。</summary>
+    /// <param name="silentIfExpired">首次全量合并时，已过期的进行中项直接记为完成，不补发通知。</param>
+    public void ApplyRemote(WireTimer w, bool silentIfExpired)
+    {
+        if (!Guid.TryParse(w.Id, out var id))
+        {
+            return;
+        }
+        var t = new TimerReminder
+        {
+            Id = id,
+            Title = w.Title,
+            Duration = w.Duration,
+            CreatedAt = FromMs(w.CreatedAt),
+            FireDate = FromMs(w.FireDate),
+            Mode = w.Mode == "Task" ? TimerMode.Task : TimerMode.Reminder,
+            State = w.State switch { "paused" => TimerState.Paused, "completed" => TimerState.Completed, _ => TimerState.Running },
+            PausedRemaining = w.PausedRemaining,
+            CompletedAt = w.CompletedAt.HasValue ? FromMs(w.CompletedAt.Value) : null,
+        };
+        if (t.State == TimerState.Running && t.FireDate <= DateTime.UtcNow && silentIfExpired)
+        {
+            t.State = TimerState.Completed;
+            t.CompletedAt = t.FireDate;
+        }
+        Active.RemoveAll(x => x.Id == id);
+        History.RemoveAll(x => x.Id == id);
+        if (t.State == TimerState.Completed)
+        {
+            Submitted.Remove(id);
+            History.Add(t);
+            History = History.OrderByDescending(x => x.CompletedAt ?? x.FireDate).ToList();
+        }
+        else
+        {
+            Active.Add(t);
+            Submitted.Add(id);
+        }
+        Persist();
+        Changed?.Invoke();
+    }
+
+    public void ApplyRemoteDelete(Guid id)
+    {
+        var had = Active.Any(t => t.Id == id) || History.Any(t => t.Id == id);
+        if (!had)
+        {
+            return;
+        }
+        Active.RemoveAll(t => t.Id == id);
+        History.RemoveAll(t => t.Id == id);
+        Submitted.Remove(id);
+        Persist();
+        Changed?.Invoke();
+    }
+
+    /// <summary>显示一条提示（如管理员公告）。</summary>
+    public void PostMessage(string message)
+    {
+        SetLastMessage(message);
+        Changed?.Invoke();
+    }
+
     private void SetLastMessage(string? message)
     {
         LastMessage = message;
@@ -378,6 +482,8 @@ public sealed class TimerManager : INotifyPropertyChanged
         {
             App.Log($"timers save failed: {ex}");
         }
+        // 账号同步：去抖 + 差异推送；未登录时是零成本的早退
+        SyncService.Shared.LocalChanged();
         OnPropertyChanged(nameof(Active));
         OnPropertyChanged(nameof(History));
         OnPropertyChanged(nameof(Draft));

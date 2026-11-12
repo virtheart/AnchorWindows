@@ -1385,10 +1385,10 @@ public sealed partial class WidgetWindow : Window
 
         flyout.Items.Add(new MenuFlyoutItem
         {
-            Text = _settings.IsPro
+            Text = Entitlements.Shared.IsPro
                 ? Loc.T("PRO — unlimited reminders")
-                : Loc.T("You have %lld reminders left",
-                    Math.Max(0, DMDesign.FreeTimerLimit - _timers.Active.Count)),
+                : Loc.T("%lld of %lld creations left today",
+                    Entitlements.Shared.Remaining ?? 0, Entitlements.Shared.DailyLimit),
             IsEnabled = false,
         });
         flyout.Items.Add(new MenuFlyoutSeparator());

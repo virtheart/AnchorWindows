@@ -51,6 +51,7 @@ public partial class App : Application
         TimerManager.Shared.FullScreenReminderRequested += OnFullScreenReminderRequested;
         FullScreenReminderPresenter.Shared.Initialize(dispatcher);
         TimerManager.Shared.Start(dispatcher);
+        AnchorWindows.Services.SyncService.Shared.Attach(dispatcher);
 
         Widget = new WidgetWindow();
         Widget.SettingsRequested += ShowSettings;
@@ -74,6 +75,18 @@ public partial class App : Application
 
         SyncWidgetVisibility();
         StartFullscreenWatcher();
+
+        // 套餐 / 每日创建额度：先装本地缓存，再向服务端核对
+        Entitlements.Shared.Bootstrap();
+        // 创建被拦截时把设置窗口带到对应页面（TimerManager 不直接依赖窗口）
+        Entitlements.RequireSignIn += () => dispatcher.TryEnqueue(() => ShowSettingsPage(selectAccount: true));
+        Entitlements.RequireUpgrade += () => dispatcher.TryEnqueue(() => ShowSettingsPage(selectPlan: true));
+
+        // 启动即要求登录：未登录直接把设置窗口停在账号页
+        if (!AccountService.Shared.IsSignedIn)
+        {
+            ShowSettingsPage(selectAccount: true);
+        }
         Log("startup complete");
     }
 
@@ -258,12 +271,22 @@ public partial class App : Application
 
     // ------------------------------------------------------------------ 独立窗口
 
-    private void ShowSettings()
+    private void ShowSettings() => ShowSettingsPage();
+
+    private void ShowSettingsPage(bool selectAccount = false, bool selectPlan = false)
     {
         if (_settingsWindow is null)
         {
-            _settingsWindow = new SettingsWindow();
+            _settingsWindow = new SettingsWindow(startOnAccount: selectAccount);
             _settingsWindow.Closed += (_, _) => _settingsWindow = null;
+        }
+        else if (selectAccount)
+        {
+            _settingsWindow.SelectAccount();
+        }
+        if (selectPlan)
+        {
+            _settingsWindow.SelectGeneral();
         }
         _settingsWindow.Activate();
     }

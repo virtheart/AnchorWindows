@@ -5,6 +5,34 @@ internal static class StringsZh
 {
     public static readonly System.Collections.Generic.Dictionary<string,string> Map = new()
     {
+        // 邮箱验证码注册 / 7 天会话（手工补充，尚未同步进 Localizable.xcstrings）
+        ["Email"] = "邮箱",
+        ["6-digit code"] = "6 位验证码",
+        ["Send code"] = "发送验证码",
+        ["Please enter a valid email address"] = "请输入有效的邮箱地址",
+        ["Please enter the 6-digit email code"] = "请输入 6 位邮箱验证码",
+        ["A 6-digit code was sent to your email. Valid for 10 minutes."] = "验证码已发送到你的邮箱，10 分钟内有效。",
+        ["A verification code will be sent to your email. New accounts require email verification. Login stays valid for 7 days of inactivity."] = "注册需要邮箱验证码。登录后 7 天内有效，每次使用自动续期。",
+        ["Sign in to sync reminders, tasks and history across your Mac and Windows devices. Login stays valid for 7 days of inactivity."] = "登录后，提醒、任务与历史将在你的 Mac 与 Windows 设备间实时同步。7 天内有效，每次使用自动续期。",
+        ["Account"] = "账号",
+        ["Sign In"] = "登录",
+        ["Sign Up"] = "注册",
+        ["Sign Out"] = "退出登录",
+        ["Username"] = "用户名",
+        ["Password"] = "密码",
+        ["Create an account"] = "创建账号",
+        ["I already have an account"] = "我已有账号",
+        ["Signed in as %@"] = "已登录：%@",
+        ["Server"] = "服务器",
+        ["Server address"] = "服务器地址",
+        ["Realtime sync connected"] = "实时同步已连接",
+        ["Connecting…"] = "连接中…",
+        ["Not connected"] = "未连接",
+        ["Sign in to sync reminders, tasks and history across your Mac and Windows devices."] = "登录后，提醒、任务与历史将在你的 Mac 与 Windows 设备间实时同步。",
+        ["Open Web Console"] = "打开网页控制台",
+        ["Password must be at least 8 characters"] = "密码至少 8 位",
+        ["Please enter username and password"] = "请输入用户名和密码",
+        ["Announcement: %@"] = "公告：%@",
         ["(only for Tasks)"] = "（仅任务）",
         ["%@ completed"] = "%@ 已完成",
         ["%lld min"] = "%lld 分钟",
@@ -156,5 +184,15 @@ internal static class StringsZh
         ["Write blog post"] = "写一篇博客",
         ["Yearly"] = "按年",
         ["You have %lld reminders left"] = "你还可以创建 %lld 个提醒",
+
+        // 启动强制登录 / 每日 5 个创建额度 / 账号套餐
+        ["Sign in to create reminders"] = "请先登录，才能创建提醒",
+        ["Daily limit reached (%lld/%lld). Upgrade to PRO for unlimited reminders."] = "今日已创建 %lld/%lld 个，升级 PRO 后可无限创建。",
+        ["%lld of %lld creations left today"] = "今日还可创建 %lld / %lld 个",
+        ["Free — 5 new reminders per day"] = "免费版 — 每天可新建 5 个提醒",
+        ["Unlimited reminders every day."] = "每天不限量创建。",
+        ["Free accounts can create 5 reminders per day. PRO is tied to your Anchor account; upgrade on our website."] = "免费账号每天可创建 5 个提醒。PRO 与 Anchor 账号绑定，请到官网开通。",
+        ["An account is required to create reminders. Sign in to sync across Mac and Windows; the free plan allows 5 new reminders per day."] = "创建提醒需要先登录。登录后在 Mac 与 Windows 间同步；免费版每天可新建 5 个提醒。",
+        ["PRO — unlimited"] = "PRO — 不限量",
     };
 }

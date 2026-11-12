@@ -120,10 +120,10 @@ public sealed class TrayIconService : IDisposable
         {
             return;
         }
-        _quotaItem.Text = _settings.IsPro
+        var e = Entitlements.Shared;
+        _quotaItem.Text = e.IsPro
             ? Loc.T("PRO — unlimited reminders")
-            : Loc.T("You have %lld reminders left",
-                Math.Max(0, DMDesign.FreeTimerLimit - _timers.Active.Count));
+            : Loc.T("%lld of %lld creations left today", e.Remaining ?? 0, e.DailyLimit);
     }
 
     private static XamlUICommand Command(Action? action)

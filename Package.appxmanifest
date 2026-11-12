@@ -16,7 +16,7 @@
   <mp:PhoneIdentity PhoneProductId="5f1ece60-d04b-418a-97f9-58253cf09432" PhonePublisherId="00000000-0000-0000-0000-000000000000"/>
 
   <Properties>
-    <DisplayName>Anchor</DisplayName>
+    <DisplayName>Anchor 专注计时</DisplayName>
     <PublisherDisplayName>chenchun</PublisherDisplayName>
     <Logo>Assets\StoreLogo.png</Logo>
   </Properties>
@@ -52,6 +52,7 @@
   </Applications>
 
   <Capabilities>
+    <Capability Name="internetClient" />
     <rescap:Capability Name="runFullTrust" />
   </Capabilities>
 </Package>
