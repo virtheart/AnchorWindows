@@ -80,7 +80,11 @@ public partial class App : Application
         Entitlements.Shared.Bootstrap();
         // 创建被拦截时把设置窗口带到对应页面（TimerManager 不直接依赖窗口）
         Entitlements.RequireSignIn += () => dispatcher.TryEnqueue(() => ShowSettingsPage(selectAccount: true));
-        Entitlements.RequireUpgrade += () => dispatcher.TryEnqueue(() => ShowSettingsPage(selectPlan: true));
+        Entitlements.RequireUpgrade += () => dispatcher.TryEnqueue(() =>
+        {
+            ShowSettingsPage(selectPlan: true);
+            _settingsWindow?.RequestUpgrade();
+        });
 
         // 启动即要求登录：未登录直接把设置窗口停在账号页
         if (!AccountService.Shared.IsSignedIn)

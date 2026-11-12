@@ -53,11 +53,32 @@ public sealed partial class SettingsWindow : Window
         {
             NavView.SelectedItem = _startOnAccount ? AccountItem : GeneralItem;
         }
+        TryShowUpgrade();
     }
 
     /// <summary>由 App 在「未登录 / 额度用尽」时把窗口切到对应页签。</summary>
     public void SelectAccount() => Select("account", AccountItem);
     public void SelectGeneral() => Select("general", GeneralItem);
+
+    private bool _pendingUpgrade;
+
+    /// <summary>额度用尽：切到套餐页并弹出 WinUI 升级对话框（对标 Mac 自动弹付费墙）。</summary>
+    public void RequestUpgrade()
+    {
+        SelectGeneral();
+        _pendingUpgrade = true;
+        TryShowUpgrade();
+    }
+
+    private void TryShowUpgrade()
+    {
+        if (!_pendingUpgrade) return;
+        // 窗口刚创建时 XamlRoot 可能还没就绪，留到 OnLoaded 再弹
+        var root = ContentFrame.XamlRoot ?? (Content as UIElement)?.XamlRoot;
+        if (root is null) return;
+        _pendingUpgrade = false;
+        _ = UpgradeDialog.ShowAsync(root);
+    }
 
     private void Select(string tag, NavigationViewItem item)
     {

@@ -280,6 +280,9 @@ public sealed class SyncService
         {
             return;
         }
+        // 本批次里「服务端还没见过」的 id：被 403 拒绝时从本地撤掉，避免改客户端或
+        // 离线攒批后把超额计时器留在本地白用。服务端是唯一权威。
+        var newIds = changed.Where(w => !_lastSent.ContainsKey(w.Id)).Select(w => w.Id).ToList();
         foreach (var w in changed) { _lastSent[w.Id] = w; }
         foreach (var w in removed) { _lastSent.Remove(w.Id); }
         try
@@ -305,6 +308,11 @@ public sealed class SyncService
             {
                 Entitlements.Shared.ApplyFromResponse(api.Body);
                 TimerManager.Shared.PostMessage(api.Message);
+                // 服务端为准：被拒绝的本批新建项不能留在本地
+                foreach (var id in newIds)
+                {
+                    if (Guid.TryParse(id, out var g)) TimerManager.Shared.ApplyRemoteDelete(g);
+                }
                 Entitlements.RaiseRequireUpgrade();
             }
             // 失败：撤销「已发送」标记，下次变更 / 重连时重试

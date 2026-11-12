@@ -194,5 +194,9 @@ internal static class StringsZh
         ["Free accounts can create 5 reminders per day. PRO is tied to your Anchor account; upgrade on our website."] = "免费账号每天可创建 5 个提醒。PRO 与 Anchor 账号绑定，请到官网开通。",
         ["An account is required to create reminders. Sign in to sync across Mac and Windows; the free plan allows 5 new reminders per day."] = "创建提醒需要先登录。登录后在 Mac 与 Windows 间同步；免费版每天可新建 5 个提醒。",
         ["PRO — unlimited"] = "PRO — 不限量",
+
+        // WinUI 原生升级对话框（流程对标 Mac 付费墙）
+        ["Not now"] = "稍后",
+        ["You've used all 5 free creations for today. PRO removes the daily limit and is tied to your Anchor account."] = "今日 5 个免费创建额度已用完。升级 PRO 取消每日上限，套餐与你的 Anchor 账号绑定。",
     };
 }

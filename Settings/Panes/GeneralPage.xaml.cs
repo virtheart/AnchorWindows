@@ -106,11 +106,9 @@ public sealed partial class GeneralPage : Page
         }
     }
 
-    /// <summary>套餐由服务端账号决定，客户端不再提供本地一键解锁；引导到官网开通。</summary>
+    /// <summary>套餐由服务端账号决定，客户端不再提供本地一键解锁；与额度用尽时同一个升级对话框。</summary>
     private async void GetProButton_Click(object sender, RoutedEventArgs e)
     {
-        var baseUri = AccountService.Shared.BaseUri;
-        if (baseUri is null) return;
-        await Launcher.LaunchUriAsync(new Uri(baseUri, "features"));
+        await UpgradeDialog.ShowAsync(XamlRoot);
     }
 }
