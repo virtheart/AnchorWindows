@@ -1387,8 +1387,9 @@ public sealed partial class WidgetWindow : Window
         {
             Text = Entitlements.Shared.IsPro
                 ? Loc.T("PRO — unlimited reminders")
-                : Loc.T("%lld of %lld creations left today",
-                    Entitlements.Shared.Remaining ?? 0, Entitlements.Shared.DailyLimit),
+                : Loc.T("Free — %lld of %lld active",
+                    _timers.ActiveCount,
+                    Entitlements.Shared.ActiveLimit ?? Entitlements.Shared.FreeActiveLimit),
             IsEnabled = false,
         });
         flyout.Items.Add(new MenuFlyoutSeparator());

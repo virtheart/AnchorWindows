@@ -32,6 +32,20 @@ public sealed partial class AccountPage : Page
         };
     }
 
+    private async void SavePhoneButton_Click(object sender, RoutedEventArgs e)
+    {
+        var err = await _account.UpdatePhoneAsync(PhoneBox.Text.Trim());
+        if (err is null || XamlRoot is null) return;
+        var dialog = new ContentDialog
+        {
+            XamlRoot = XamlRoot,
+            Title = Loc.T("Phone"),
+            Content = err,
+            CloseButtonText = Loc.T("OK"),
+        };
+        await dialog.ShowAsync();
+    }
+
     private void OnAccountChanged() => DispatcherQueue.TryEnqueue(Refresh);
     private void OnStatusChanged() => DispatcherQueue.TryEnqueue(UpdateStatus);
     private void OnEntitlementsChanged() => DispatcherQueue.TryEnqueue(Refresh);
@@ -60,8 +74,12 @@ public sealed partial class AccountPage : Page
         PlanCard.Title = Loc.T("Plan");
         PlanCard.Description = _entitlements.IsPro
             ? Loc.T("PRO — unlimited reminders")
-            : Loc.T("%lld of %lld creations left today",
-                    _entitlements.Remaining ?? 0, _entitlements.DailyLimit);
+            : Loc.T("Free — %lld active reminders", _entitlements.FreeActiveLimit);
+        PhoneCard.Title = Loc.T("Phone");
+        PhoneCard.Description = Loc.T("Optional. One phone number can only be linked to one account.");
+        PhoneBox.PlaceholderText = Loc.T("Optional");
+        SavePhoneButton.Content = Loc.T("Save");
+        PhoneBox.Text = _account.User?.Phone ?? "";
 
         if (_account.User is { } u)
         {

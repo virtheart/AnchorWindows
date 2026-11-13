@@ -81,7 +81,11 @@ public sealed class TimerManager : INotifyPropertyChanged
 
     /// 免费额度按「当日新建次数」算（服务端按账号统计），不再是同时进行中的数量。
     /// 未登录一律不允许创建。
-    public bool CanCreate => Entitlements.Shared.CanCreate;
+    /// <summary>与服务端口径一致的本地活跃数：已提交、未完成（running / paused）。草稿不计。</summary>
+    public int ActiveCount => Active.Count(t => Submitted.Contains(t.Id) && t.State != TimerState.Completed);
+
+    /// <summary>免费版按「同时活跃数量」限制（后台可配，默认 3）；未登录一律不允许创建。</summary>
+    public bool CanCreate => Entitlements.Shared.CanCreate(ActiveCount);
 
     public void Start(DispatcherQueue dispatcher)
     {
@@ -204,8 +208,8 @@ public sealed class TimerManager : INotifyPropertyChanged
         {
             var e = Entitlements.Shared;
             SetLastMessage(Loc.T(
-                "Daily limit reached (%lld/%lld). Upgrade to PRO for unlimited reminders.",
-                e.UsedToday, e.DailyLimit));
+                "Free plan supports up to %lld active reminders. Upgrade to PRO for unlimited.",
+                e.ActiveLimit ?? e.FreeActiveLimit));
             Entitlements.RaiseRequireUpgrade();
             return false;
         }
@@ -255,11 +259,8 @@ public sealed class TimerManager : INotifyPropertyChanged
         }
         timer.Title = (title ?? string.Empty).Trim();
         timer.Mode = mode;
-        // 只有「草稿 → 正式提醒」这一次算当日新建；与服务端口径一致（草稿不同步、不计数）
-        if (Submitted.Add(id))
-        {
-            Entitlements.Shared.ConsumeLocal();
-        }
+        // 活跃数按「已提交 + 未完成」统计，提交后自然 +1，不需要额外记账
+        Submitted.Add(id);
         Persist();
         Changed?.Invoke();
     }

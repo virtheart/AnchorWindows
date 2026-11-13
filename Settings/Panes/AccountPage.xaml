@@ -57,6 +57,14 @@
                     </controls:SettingsCard.ActionContent>
                 </controls:SettingsCard>
                 <controls:SettingsCard x:Name="PlanCard" />
+                <controls:SettingsCard x:Name="PhoneCard">
+                    <controls:SettingsCard.ActionContent>
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <TextBox x:Name="PhoneBox" Width="140" MaxLength="11" />
+                            <Button x:Name="SavePhoneButton" Click="SavePhoneButton_Click" />
+                        </StackPanel>
+                    </controls:SettingsCard.ActionContent>
+                </controls:SettingsCard>
                 <HyperlinkButton x:Name="ConsoleLink" Click="ConsoleLink_Click" Margin="0,6,0,0" />
             </StackPanel>
         </StackPanel>

@@ -45,6 +45,7 @@ public sealed partial class HistoryWindow : Window
         InitializeComponent();
         _settings.PropertyChanged += OnSettingsChanged;
         _timers.Changed += OnTimersChanged;
+        Entitlements.Shared.Changed += OnEntitlementsChanged;
 
         Root.Loaded += OnRootLoaded;
         Closed += OnClosed;
@@ -77,6 +78,7 @@ public sealed partial class HistoryWindow : Window
     {
         _settings.PropertyChanged -= OnSettingsChanged;
         _timers.Changed -= OnTimersChanged;
+        Entitlements.Shared.Changed -= OnEntitlementsChanged;
     }
 
     private void OnTimersChanged() => RefreshList();
@@ -99,7 +101,17 @@ public sealed partial class HistoryWindow : Window
         RemindersFilter.Content = Loc.T("Reminders");
         SearchBox.PlaceholderText = Loc.T("Search...");
         ToolTipService.SetToolTip(ClearButton, Loc.T("Clear History"));
+        GateTitle.Text = Loc.T("History is a PRO feature");
+        GateHint.Text = Loc.T("Upgrade to keep every completed reminder and task, and sync it across Mac and Windows.");
+        GateUpgradeButton.Content = Loc.T("Upgrade to PRO");
         UpdateFilterVisuals();
+    }
+
+    private void OnEntitlementsChanged() => DispatcherQueue.TryEnqueue(RefreshList);
+
+    private void GateUpgradeButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (Root.XamlRoot is not null) _ = UpgradeDialog.ShowAsync(Root.XamlRoot);
     }
 
     private void UpdateFilterVisuals()
@@ -154,6 +166,17 @@ public sealed partial class HistoryWindow : Window
     {
         if (ListPanel is null)
         {
+            return;
+        }
+
+        // 历史记录是 PRO 功能：免费用户只看升级引导，不展示任何已完成记录
+        var unlocked = Entitlements.Shared.HistoryUnlocked;
+        GatePanel.Visibility = unlocked ? Visibility.Collapsed : Visibility.Visible;
+        ListScroller.Visibility = unlocked ? Visibility.Visible : Visibility.Collapsed;
+        if (!unlocked)
+        {
+            EmptyState.Visibility = Visibility.Collapsed;
+            ClearButton.IsEnabled = false;
             return;
         }
 

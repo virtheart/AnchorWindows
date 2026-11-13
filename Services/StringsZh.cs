@@ -198,5 +198,28 @@ internal static class StringsZh
         // WinUI 原生升级对话框（流程对标 Mac 付费墙）
         ["Not now"] = "稍后",
         ["You've used all 5 free creations for today. PRO removes the daily limit and is tied to your Anchor account."] = "今日 5 个免费创建额度已用完。升级 PRO 取消每日上限，套餐与你的 Anchor 账号绑定。",
+
+        // 同时活跃数 / 历史会员 / 支付宝
+        ["Free — %lld active reminders"] = "免费版 — 同时 %lld 个提醒",
+        ["Free — %lld of %lld active"] = "免费版 — %lld / %lld 个进行中",
+        ["%lld of %lld active"] = "%lld / %lld 个进行中",
+        ["Free plan supports up to %lld active reminders. Upgrade to PRO for unlimited."] = "免费版最多同时 %lld 个提醒，升级 PRO 后不限数量。",
+        ["History is a PRO feature"] = "历史记录是 PRO 功能",
+        ["Upgrade to keep every completed reminder and task, and sync it across Mac and Windows."] = "升级后可保留每一条已完成的提醒与任务，并在 Mac 与 Windows 间同步。",
+        ["Upgrade to PRO"] = "升级到 PRO",
+        ["Phone"] = "手机号",
+        ["Optional"] = "可选",
+        ["Save"] = "保存",
+        ["OK"] = "确定",
+        ["Optional. One phone number can only be linked to one account."] = "可选。一个手机号只能绑定一个账号。",
+        ["Pay with Alipay"] = "支付宝支付",
+        ["Plans are unavailable right now. Please try again later."] = "套餐暂时不可用，请稍后再试。",
+        ["Could not create order"] = "创建订单失败",
+        ["Complete the payment in your browser. The app will update automatically."] = "请在浏览器完成支付，应用会自动更新。",
+        ["PRO activated. Thank you!"] = "PRO 已开通，感谢支持！",
+        ["Payment not confirmed yet. Please try Sync in a moment."] = "支付尚未确认，请稍后在账号页点一次「同步」。",
+        ["/ month"] = "/ 月",
+        ["/ year"] = "/ 年",
+        ["one-time"] = "一次性",
     };
 }

@@ -59,10 +59,10 @@ public sealed partial class GeneralPage : Page
         var e = Entitlements.Shared;
         PlanCard.Title = e.IsPro
             ? Loc.T("PRO unlocked")
-            : Loc.T("Free — 5 new reminders per day");
+            : Loc.T("Free — %lld active reminders", e.FreeActiveLimit);
         PlanCard.Description = e.IsPro
             ? Loc.T("Unlimited reminders every day.")
-            : Loc.T("%lld of %lld creations left today", e.Remaining ?? 0, e.DailyLimit);
+            : Loc.T("%lld of %lld active", TimerManager.Shared.ActiveCount, e.ActiveLimit ?? e.FreeActiveLimit);
         GetProButton.Visibility = e.IsPro ? Visibility.Collapsed : Visibility.Visible;
     }
 

@@ -116,6 +116,38 @@
                     FontSize="13"
                     Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
             </StackPanel>
+
+            <StackPanel
+                x:Name="GatePanel"
+                MaxWidth="360"
+                HorizontalAlignment="Center"
+                VerticalAlignment="Center"
+                Spacing="10"
+                Visibility="Collapsed">
+                <FontIcon
+                    HorizontalAlignment="Center"
+                    FontSize="40"
+                    Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                    Glyph="&#xE81C;" />
+                <TextBlock
+                    x:Name="GateTitle"
+                    HorizontalAlignment="Center"
+                    FontSize="15"
+                    FontWeight="SemiBold"
+                    TextAlignment="Center" />
+                <TextBlock
+                    x:Name="GateHint"
+                    HorizontalAlignment="Center"
+                    FontSize="13"
+                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                    TextAlignment="Center"
+                    TextWrapping="Wrap" />
+                <Button
+                    x:Name="GateUpgradeButton"
+                    HorizontalAlignment="Center"
+                    Click="GateUpgradeButton_Click"
+                    Style="{StaticResource AccentButtonStyle}" />
+            </StackPanel>
         </Grid>
     </Grid>
 </Window>

@@ -14,6 +14,7 @@ public sealed class AccountUser
     public string Username { get; set; } = string.Empty;
     public string Nickname { get; set; } = string.Empty;
     public string? Email { get; set; }
+    public string? Phone { get; set; }
     public string Role { get; set; } = "user";
 }
 
@@ -205,6 +206,24 @@ public sealed class AccountService
             Entitlements.Shared.ApplyFromResponse(text);
             Changed?.Invoke();
             SyncService.Shared.Start();
+            return null;
+        }
+        catch (Exception ex)
+        {
+            return ex.Message;
+        }
+    }
+
+    /// <summary>绑定 / 修改 / 清空手机号（只做唯一约束，不做短信验证）。成功返回 null。</summary>
+    public async Task<string?> UpdatePhoneAsync(string phone)
+    {
+        try
+        {
+            var text = await RequestAsync(new HttpMethod("PATCH"), "/api/auth/me", new { phone });
+            using var doc = JsonDocument.Parse(text);
+            _data.User = JsonSerializer.Deserialize<AccountUser>(doc.RootElement.GetProperty("user").GetRawText(), Json);
+            Save();
+            Changed?.Invoke();
             return null;
         }
         catch (Exception ex)
